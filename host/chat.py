@@ -13,7 +13,7 @@ SYSTEM = (
     "Bạn là trợ lý trên một máy đọc sách e-ink nhỏ. Trả lời bằng ngôn ngữ của người hỏi, ngắn gọn, "
     "bằng chữ thường, không dùng Markdown, bảng hay emoji. Khi cần liệt kê, viết mỗi ý một dòng, bắt đầu bằng số."
 )
-MAX_TEXT = 4000
+MAX_TEXT = 40000  # room for a whole post to summarize
 MAX_TURNS = 20
 TIMEOUT = 120
 
