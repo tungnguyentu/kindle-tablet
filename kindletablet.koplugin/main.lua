@@ -3,9 +3,13 @@ local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
 
+local ChatView = require("chat")
+local Editor = require("editor")
 local HomeView = require("home")
 local Kit = require("kit")
+local NewsView = require("news")
 local NotesView = require("notes")
+local PostView = require("post")
 local Store = require("store")
 local TasksView = require("tasks")
 
@@ -18,6 +22,7 @@ function KindleTablet:init()
     local ok, err = pcall(function()
         self.path = self.path or (debug.getinfo(1, "S").source:match("^@(.+/)") or "./"):gsub("/+$", "")
         self.data_path = DataStorage:getSettingsDir() .. "/kindle_tablet.lua"
+        self.data_dir = DataStorage:getSettingsDir() .. "/kindle_tablet_data"
         self.data, self.bad_path, self.load_error, self.save_blocked = Store.load(self.data_path)
         if self.bad_path then
             logger.warn("KindleTablet: data file was broken, kept a copy at", self.bad_path)
@@ -90,6 +95,18 @@ function KindleTablet:showTasks()
     self:showView(TasksView:new{ plugin = self })
 end
 
+function KindleTablet:showNews(feed, page)
+    self:showView(NewsView:new{ plugin = self, feed = feed, page = page })
+end
+
+function KindleTablet:showPost(post, source)
+    self:showView(PostView:new{ plugin = self, post = post, source = source })
+end
+
+function KindleTablet:showChat(opts)
+    self:showView(ChatView:new{ plugin = self, opts = opts })
+end
+
 function KindleTablet:onViewClosed(view)
     if self.view == view then self.view = nil end
 end
@@ -155,12 +172,14 @@ function KindleTablet:openDeck()
 end
 
 function KindleTablet:onSuspend()
-    local ok, err = pcall(function()
+    local ok, err = pcall(Editor.save_open)
+    if not ok then logger.err("KindleTablet onSuspend save:", err) end
+    local ok2, err2 = pcall(function()
         if self.view and not self.view.closed and self.view.handleSuspend then
             self.view:handleSuspend()
         end
     end)
-    if not ok then logger.err("KindleTablet onSuspend:", err) end
+    if not ok2 then logger.err("KindleTablet onSuspend:", err2) end
 end
 
 function KindleTablet:onResume()
@@ -173,6 +192,7 @@ function KindleTablet:onResume()
 end
 
 function KindleTablet:onCloseWidget()
+    pcall(Editor.save_open)
     local view = self.view
     self.view = nil
     if view and not view.closed then

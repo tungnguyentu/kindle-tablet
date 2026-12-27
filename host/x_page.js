@@ -3,6 +3,7 @@
 return await withTab(REQUEST.url, async p => {
   await p.locator('article').first().waitFor({ timeout: 20000 });
   const collect = () => p.evaluate(() => [...document.querySelectorAll('article')].map(post => {
+    const plain = node => (node?.innerText ?? '').replace(/(https?:\/\/)\s+/g, '$1') // X breaks its links
     const time = post.querySelector('time'), link = time?.closest('a')?.href
     if (!link) return null // an advertisement has no time
     const texts = [...post.querySelectorAll('[data-testid=tweetText]')]
@@ -11,7 +12,7 @@ return await withTab(REQUEST.url, async p => {
     const cover = post.querySelector('[data-testid=article-cover-image]')
     return {
       id: link.match(/status\/(\d+)/)?.[1], handle: link.split('/')[3], author: names[0] ?? '', time: time.dateTime,
-      text: texts.find(text => text !== quoted)?.innerText ?? '', quote: quoted?.innerText ?? '',
+      text: plain(texts.find(text => text !== quoted)), quote: plain(quoted),
       article: cover?.nextElementSibling?.innerText.trim().split('\n')[0] ?? '',
       media: !!post.querySelector('[data-testid=tweetPhoto], [data-testid=videoPlayer]'),
       more: !!post.querySelector('[data-testid=tweet-text-show-more-link]'),

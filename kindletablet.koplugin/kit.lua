@@ -27,10 +27,10 @@ local function colour(name)
     return BLACK
 end
 
-local function measure(text, size, bold)
+local function measure(text, size, bold, font)
     local widget = TextWidget:new{
         text = text,
-        face = Font:getFace("cfont", size),
+        face = Font:getFace(font or "cfont", size),
         bold = bold,
         padding = 0,
     }
@@ -38,6 +38,7 @@ local function measure(text, size, bold)
     widget:free()
     return width
 end
+Kit.measure = measure
 
 -- Invisible child that turns a tap or hold inside its rectangle into a call.
 local TapZone = InputContainer:extend{}
@@ -127,7 +128,7 @@ function Page:add_text(text, x, y, size, opts)
     opts = opts or {}
     local widget = TextWidget:new{
         text = text,
-        face = Font:getFace("cfont", size),
+        face = Font:getFace(opts.font or "cfont", size),
         bold = opts.bold or false,
         padding = 0,
         fgcolor = colour(opts.color),
@@ -143,6 +144,7 @@ function Page:add_text(text, x, y, size, opts)
 end
 
 function Page:set_text(item, text)
+    if not item or not item.widget then return end
     if item.widget.text == text then return end
     item.widget:setText(text)
     self:layout_text(item)
@@ -153,6 +155,7 @@ end
 function Page:add_para(text, x, y, size, width, step, opts)
     opts = opts or {}
     local bold = opts.bold or false
+    local font = opts.font
     local limit = opts.limit or 99
     local max_w = self:SW(width)
     local words = {}
@@ -161,7 +164,7 @@ function Page:add_para(text, x, y, size, width, step, opts)
     local line = ""
     for _, word in ipairs(words) do
         local candidate = line == "" and word or (line .. " " .. word)
-        if measure(candidate, size, bold) <= max_w then
+        if measure(candidate, size, bold, font) <= max_w then
             line = candidate
         else
             if line ~= "" then lines[#lines + 1] = line end
@@ -180,7 +183,7 @@ function Page:add_para(text, x, y, size, width, step, opts)
         local out = ""
         for _, word in ipairs(tail) do
             local candidate = out == "" and word or (out .. " " .. word)
-            if measure(candidate .. "…", size, bold) <= max_w then
+            if measure(candidate .. "…", size, bold, font) <= max_w then
                 out = candidate
             else
                 break
@@ -198,7 +201,7 @@ function Page:add_para(text, x, y, size, width, step, opts)
         local entry = shown[i]
         local value = type(entry) == "table" and entry.text or entry
         self:add_text(value, x, baseline, size, {
-            bold = bold, color = opts.color, max_width = width,
+            bold = bold, color = opts.color, max_width = width, font = font,
         })
         baseline = baseline + step
     end
@@ -212,7 +215,7 @@ function Page:add_icon(name, x, y, size)
         height = self:SW(size),
         alpha = true,
     }
-    local item = { kind = "icon", widget = widget, x = self:X(x), y = self:Y(y) }
+    local item = { kind = "icon", widget = widget, x = self:X(x), y = self:Y(y), hidden = false }
     self.items[#self.items + 1] = item
     return item
 end
@@ -272,7 +275,7 @@ function Page:topbar(title, action)
     self:tap(12, 8, 56, 56, {
         on_tap = function() self.plugin:showHome() end,
     })
-    self:add_text(title, 76, 46, 25, { bold = true })
+    self:add_text(title, 76, 46, 25, { bold = true, max_width = 420 })
     if action then
         self:add_icon(action.icon, 544, 20, 32)
         self:tap(528, 8, 64, 56, { on_tap = action.on_tap })
@@ -295,6 +298,7 @@ end
 function Page:paintTo(bb, x, y)
     bb:paintRect(x, y, self.dimen.w, self.dimen.h, WHITE)
     for _, item in ipairs(self.items) do
+        if not item.hidden then
         local ix, iy = x + item.x, y + item.y
         if item.kind == "box" then
             if item.fill then
@@ -312,6 +316,7 @@ function Page:paintTo(bb, x, y)
         elseif item.kind == "icon" or item.kind == "text" then
             item.widget:paintTo(bb, ix, iy)
         end
+        end
     end
 end
 
@@ -321,6 +326,14 @@ function Page:refresh(region)
     if self.closed then return end
     UIManager:setDirty(self, "ui", region)
     UIManager:forceRePaint()
+end
+
+function Page:onSuspend()
+    if self.handleSuspend then self:handleSuspend() end
+end
+
+function Page:onResume()
+    if self.handleResume then self:handleResume() end
 end
 
 function Page:onCloseWidget()

@@ -476,7 +476,17 @@ function Store.load(path)
     return Store.empty(), nil, err, true
 end
 
--- Write to a temporary file, flush it, then rename it over the data file.
+local function fsync_util()
+    local ok, util = pcall(require, "ffi/util")
+    if ok and type(util) == "table" and type(util.fsyncOpenedFile) == "function" then
+        return util
+    end
+    return nil
+end
+
+-- Write to a temporary file, fsync it, rename it over the data file, then
+-- fsync the directory. The fsync steps exist only in KOReader; plain luajit
+-- simply skips them.
 function Store.save(path, data)
     local content = Store.serialize(data)
     local tmp = path .. ".tmp"
@@ -489,11 +499,29 @@ function Store.save(path, data)
         return false, werr
     end
     f:flush()
+    local util = fsync_util()
+    if util then
+        pcall(util.fsyncOpenedFile, f, true)
+    end
     f:close()
     local rok, rerr = os.rename(tmp, path)
     if not rok then
         os.remove(tmp)
         return false, rerr
+    end
+    if util then
+        if type(util.fsyncDirectory) == "function" then
+            pcall(util.fsyncDirectory, path)
+        else
+            local dir = path:match("^(.*)/[^/]*$")
+            if dir then
+                local df = io.open(dir, "rb")
+                if df then
+                    pcall(util.fsyncOpenedFile, df, true)
+                    df:close()
+                end
+            end
+        end
     end
     return true
 end
