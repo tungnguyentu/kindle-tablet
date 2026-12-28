@@ -11,24 +11,30 @@ from server import TabletServer  # noqa: E402
 from x_posts import XPosts  # noqa: E402
 
 LONG = ("Màn hình mực điện tử không tự phát sáng như điện thoại. Nó phản chiếu ánh sáng xung quanh, "
-        "gần giống một trang giấy in. ") * 3
-TITLES = ["Vì sao màn hình mực điện tử ít làm mỏi mắt", "", "Năm mẹo giữ pin máy đọc sách lâu hơn", "", ""]
+        "gần giống một trang giấy in. Hình ảnh đứng yên giữa hai lần vẽ, nên mắt không phải chịu nhấp nháy. "
+        "Màn hình chỉ tốn điện khi đổi trang, vì vậy một lần sạc dùng được nhiều ngày.")
+# (author, article title, short text, quote)
+POSTS = [
+    ("Minh Anh", "Vì sao màn hình mực điện tử ít làm mỏi mắt", "", ""),
+    ("Hoàng Long", "", "Mình đọc sách 20 phút trước khi ngủ, thay cho lướt điện thoại.\nSau một tháng, thấy ngủ ngon hơn hẳn.", "Thói quen nhỏ, làm đều mỗi ngày."),
+    ("Thu Hà", "Năm mẹo giữ pin máy đọc sách lâu hơn", "", ""),
+    ("Quang Huy", "", "Góc làm việc hôm nay: một tách trà, một cuốn sổ và chiếc Kindle cũ.", ""),
+    ("Lan Phương", "", "Cách mình ghi chú khi đọc: viết lại ý chính bằng lời của mình, không chép nguyên văn.", ""),
+]
 
 
 def post(number):
-    title = TITLES[number % 5]
-    return {"id": str(2100000000000000000 + number), "handle": f"tacgia_{number}", "author": f"Tác giả {number}",
+    author, title, text, quote = POSTS[(number - 1) % len(POSTS)]
+    return {"id": str(2100000000000000000 + number), "handle": f"tacgia_{number}", "author": author,
             "time": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(time.time() - number * 5000)),
-            "text": "" if title else f"Bài ngắn số {number}. Hôm nay mình thử dùng Kindle làm máy tính bảng nhỏ.\nRất hợp để đọc.",
-            "quote": "Một câu được trích lại." if number % 5 == 1 else "", "article": title,
-            "media": number % 5 == 3, "more": number % 5 == 4}
+            "text": text, "quote": quote, "article": title, "media": number % 5 == 4, "more": number % 5 == 0}
 
 
 def ask_x(request):
     time.sleep(3)
     if not request["one"]:
         return {"posts": [post(n) for n in range(1, 24 if "bookmarks" in request["url"] else 13)], "blocks": []}
-    blocks = [{"kind": "title", "text": TITLES[0]}]
+    blocks = [{"kind": "title", "text": POSTS[0][1]}]
     for part in range(1, 7):
         blocks += [{"kind": "h", "text": f"Phần {part}"}, {"kind": "p", "text": LONG}, {"kind": "li", "text": "Ý thứ nhất"},
                    {"kind": "li", "text": "Ý thứ hai"}, {"kind": "code", "text": "for i in range(3):\n    print(i)"}]
