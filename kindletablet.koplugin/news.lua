@@ -150,7 +150,7 @@ function NewsView:refresh_feed()
 end
 
 -- Get the posts that the PC already has. This does not open X. Without the PC
--- it stays silent, and the short timeout keeps the list usable.
+-- it stays silent, and the 5 second timeout keeps the list usable.
 function NewsView:sync()
     local feed = self.feed
     if self.synced[feed] or self.waits[feed] then return end
@@ -162,7 +162,7 @@ function NewsView:wait_feed(feed, quiet)
     self.busy[feed] = not quiet
     if self.feed == feed and not quiet then self:update_busy_label() end
     self.waits[feed] = Client.wait(self, function()
-        return Client.request(self.plugin, "GET", "/feed?name=" .. feed, nil, quiet and 2 or nil)
+        return Client.request(self.plugin, "GET", "/feed?name=" .. feed, nil, quiet and 5 or nil)
     end, function(result)
         self.waits[feed] = nil
         self.busy[feed] = false

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kindle Tablet host service: posts from X and chat with Claude, for one Kindle on the home network.
+"""Kindle Tablet host service: posts from X and chat with Claude, for one Kindle on the home network or on Tailscale.
 
 Slow work runs in a thread. The Kindle gets {"busy": true} at once and asks again."""
 
@@ -40,10 +40,13 @@ def load_token(path: Path) -> str:
     return token
 
 
+TAILSCALE = ipaddress.IPv4Network("100.64.0.0/10")
+
+
 def private_address(raw: str) -> str:
     address = ipaddress.IPv4Address(raw)
-    if address.is_unspecified or not (address.is_loopback or address.is_private):
-        raise ValueError("--bind must be a loopback or private IPv4 address")
+    if address.is_unspecified or not (address.is_loopback or address.is_private or address in TAILSCALE):
+        raise ValueError("--bind must be a loopback, private or Tailscale IPv4 address")
     return str(address)
 
 

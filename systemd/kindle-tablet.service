@@ -2,12 +2,12 @@
 Description=Kindle Tablet host service
 PartOf=graphical-session.target
 After=graphical-session.target
-# Wi-Fi can come up after login, so keep retrying the bind.
+# Tailscale can come up after login, so keep retrying the bind.
 StartLimitIntervalSec=0
 
 [Service]
-# Replace 192.168.1.10 with the address of this PC.
-ExecStart=/usr/bin/python3 %h/Work/kindle-tablet/host/server.py --bind 192.168.1.10 --port 8772
+# Replace 100.64.0.10 with the Tailscale address of this PC (tailscale ip -4).
+ExecStart=/usr/bin/python3 %h/Work/kindle-tablet/host/server.py --bind 100.64.0.10 --port 8772
 Restart=on-failure
 RestartSec=5
 

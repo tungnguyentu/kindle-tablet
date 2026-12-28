@@ -1,7 +1,9 @@
 -- HTTP client for the Kindle Tablet host service on the PC. Config comes from
 -- config.lua in the plugin folder: { url = "http://127.0.0.1:8779", token = "..." }.
--- Every request has a 5 second total timeout. Busy work is asked again every
--- 2 seconds for at most 3 minutes, and stops when the screen closes or suspends.
+-- An optional proxy = "http://127.0.0.1:1056" goes through the Kindle's local
+-- Tailscale HTTP proxy. Every request has a 10 second total timeout. Busy work
+-- is asked again every 2 seconds for at most 3 minutes, and stops when the
+-- screen closes or suspends.
 local Device = require("device")
 local NetworkMgr = require("ui/network/manager")
 local UIManager = require("ui/uimanager")
@@ -15,7 +17,7 @@ local logger = require("logger")
 local Client = {}
 
 Client.NO_PC = "Chưa kết nối được máy tính."
-Client.TOTAL_TIMEOUT = 5
+Client.TOTAL_TIMEOUT = 10
 Client.POLL_INTERVAL = 2
 Client.MAX_WAIT = 180
 
@@ -33,7 +35,17 @@ function Client.parse_config(raw)
     if #token < 32 or #token > 128 or not token:match("^[A-Za-z0-9_%-]+$") then
         return nil
     end
-    return { url = url, token = token }
+    local proxy = raw.proxy
+    if proxy ~= nil then
+        -- Only the local proxy is allowed: a remote proxy would see the token.
+        if type(proxy) ~= "string" then return nil end
+        local digits = proxy:match("^http://127%.0%.0%.1:(%d+)/?$")
+        if not digits then return nil end
+        local port = tonumber(digits)
+        if not port or port < 1 or port > 65535 then return nil end
+        proxy = "http://127.0.0.1:" .. port
+    end
+    return { url = url, token = token, proxy = proxy }
 end
 
 function Client.load_config(plugin_path)
@@ -98,7 +110,7 @@ function Client.request(plugin, method, path, body, timeout)
         local prev_total = socketutil.total_timeout
         local saved_proxy = http.PROXY
         local rok, code, _, status = pcall(function()
-            http.PROXY = nil
+            http.PROXY = config.proxy
             socketutil:set_timeout(timeout or Client.TOTAL_TIMEOUT, timeout or Client.TOTAL_TIMEOUT)
             req.sink = socketutil.table_sink(sink_table)
             return socket.skip(1, http.request(req))
@@ -125,6 +137,10 @@ function Client.request(plugin, method, path, body, timeout)
         end
         if type(decoded) == "table" and type(decoded.error) == "string" and decoded.error ~= "" then
             return nil, decoded.error, "host"
+        end
+        if config.proxy and (code == 502 or code == 503 or code == 504) then
+            -- The Tailscale userspace proxy sends these when the PC is unreachable.
+            return nil, Client.NO_PC, "net"
         end
         return nil, "Lỗi máy chủ", "host"
     end)
@@ -159,15 +175,38 @@ function Client.wait(view, request_fn, on_done, on_error)
         handle.stop()
         on_error(message, kind or "host")
     end
-    local function tick()
+    local tick
+    local function schedule_next()
+        timer = function()
+            timer = nil
+            tick()
+        end
+        UIManager:scheduleIn(Client.POLL_INTERVAL, timer)
+    end
+    local seen_good, net_errors = false, 0
+    tick = function()
         timer = nil
         if stopped then return end
         if view and (view.closed or view.suspended) then return end
         local data, err, kind = request_fn()
         if stopped then return end
         if view and (view.closed or view.suspended) then return end
-        if err then return finish_error(err, kind) end
+        if err then
+            -- After one good answer, up to 2 net errors in a row are asked
+            -- again; the third ends the wait with the error.
+            if kind == "net" and seen_good and net_errors < 2 then
+                if os.time() - start >= Client.MAX_WAIT then
+                    return finish_error("Máy tính trả lời quá lâu.", "net")
+                end
+                net_errors = net_errors + 1
+                schedule_next()
+                return
+            end
+            return finish_error(err, kind)
+        end
         if type(data) ~= "table" then return finish_error("Lỗi máy chủ", "host") end
+        seen_good = true
+        net_errors = 0
         if type(data.error) == "string" and data.error ~= "" then
             return finish_error(data.error, "host")
         end
@@ -175,11 +214,7 @@ function Client.wait(view, request_fn, on_done, on_error)
             if os.time() - start >= Client.MAX_WAIT then
                 return finish_error("Máy tính trả lời quá lâu.", "net")
             end
-            timer = function()
-                timer = nil
-                tick()
-            end
-            UIManager:scheduleIn(Client.POLL_INTERVAL, timer)
+            schedule_next()
             return
         end
         finish_done(data)

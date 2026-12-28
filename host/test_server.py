@@ -80,6 +80,7 @@ class ServerTest(unittest.TestCase):
 
     def test_only_a_home_address(self):
         self.assertEqual(private_address("192.168.1.10"), "192.168.1.10")
+        self.assertEqual(private_address("100.64.0.10"), "100.64.0.10")
         for bad in ("0.0.0.0", "8.8.8.8", "x"):
             with self.assertRaises(ValueError):
                 private_address(bad)
