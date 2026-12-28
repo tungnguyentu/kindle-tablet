@@ -15,7 +15,8 @@ start)
     Xvfb $DISPLAY -screen 0 600x800x24 -nolisten tcp >/dev/null 2>&1 & echo $! > "$sim/xvfb.pid"
     sleep 1
     cd "$sim/lib/koreader"
-    env -u WAYLAND_DISPLAY SDL_VIDEODRIVER=x11 KO_HOME="$sim/home" KO_MULTIUSER=1 LC_ALL=en_US.UTF-8 \
+    # HOME points into the simulator, or the book list would show and open the real files of the user.
+    env -u WAYLAND_DISPLAY HOME="$sim/home" SDL_VIDEODRIVER=x11 KO_HOME="$sim/home" KO_MULTIUSER=1 LC_ALL=en_US.UTF-8 \
         EMULATE_READER_W=600 EMULATE_READER_H=800 ./luajit reader.lua -d "$sim/home" > "$sim/log.txt" 2>&1 & echo $! > "$sim/koreader.pid"
     sleep 4 ;;
 stop)

@@ -101,7 +101,7 @@ end
 
 function HomeView:openApp(id)
     if id == "book" then
-        self.plugin:readOrExit()
+        self.plugin:showBooks()
     elseif id == "news" then
         self.plugin:showNews()
     elseif id == "notes" then

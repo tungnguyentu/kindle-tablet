@@ -144,6 +144,107 @@ function Store.paginate(items, page, per_page)
     return out, page, pages
 end
 
+-- Book list --------------------------------------------------------------------
+
+local BOOK_EXCLUDED = {}
+for _, ext in ipairs({
+    -- images
+    "gif", "jpeg", "jpg", "png", "svg", "tif", "tiff", "webp", "bmp",
+    -- archives and comic archives
+    "zip", "htmlz", "cbz", "cbr", "cbt", "tar", "rar", "gz", "tgz", "bz2", "xz", "7z",
+    -- pages/scripts that KOReader can open but are not books
+    "html", "htm", "xhtml", "log", "lua", "sh", "py",
+    -- Kindle container that KOReader cannot open
+    "kfx", "sdr",
+}) do BOOK_EXCLUDED[ext] = true end
+
+function Store.book_basename(path)
+    if type(path) ~= "string" then return "" end
+    return path:match("([^/]+)$") or path
+end
+
+function Store.book_ext(path)
+    local name = Store.book_basename(path)
+    local ext = name:match("%.([^%.]+)$")
+    if not ext then return "" end
+    return ext:lower()
+end
+
+function Store.book_type(path)
+    return string.upper(Store.book_ext(path))
+end
+
+function Store.book_name_ok(name)
+    if type(name) ~= "string" or name == "" then return false end
+    if name:sub(1, 1) == "." then return false end
+    local ext = Store.book_ext(name)
+    if ext == "" or BOOK_EXCLUDED[ext] then return false end
+    return true
+end
+
+-- provider is DocumentRegistry:hasProvider(file); false rejects the file.
+function Store.book_file_ok(name, provider)
+    if not Store.book_name_ok(name) then return false end
+    if provider == false then return false end
+    return true
+end
+
+function Store.book_title(path, doc_props)
+    if type(doc_props) == "table" then
+        for _, key in ipairs({ "title", "display_title" }) do
+            local value = doc_props[key]
+            if type(value) == "string" then
+                local clean = Store.trim(value)
+                if clean ~= "" then return clean end
+            end
+        end
+    end
+    local name = Store.book_basename(path)
+    name = name:gsub("%.[^%.]*$", "")
+    return Store.trim(name:gsub("_", " "))
+end
+
+-- percent_finished is 0..1; nil when the sidecar has no value.
+function Store.book_percent(value)
+    if type(value) ~= "number" or value ~= value then return nil end
+    if value == math.huge or value == -math.huge or value < 0 then return nil end
+    if value > 1 then value = 1 end
+    local pct = math.floor(value * 100 + 0.5)
+    if pct < 0 then pct = 0 elseif pct > 100 then pct = 100 end
+    return pct
+end
+
+function Store.book_meta(book_type, percent)
+    local kind = string.upper(tostring(book_type or ""))
+    if percent == nil then return kind end
+    local progress = string.format("Đã đọc %d%%", percent)
+    if kind == "" then return progress end
+    return kind .. " · " .. progress
+end
+
+-- History books keep the history order (newest first); the rest go by title.
+function Store.book_order(books, history)
+    local rank = {}
+    for i, item in ipairs(history or {}) do
+        local path = type(item) == "table" and item.file or item
+        if type(path) == "string" and rank[path] == nil then rank[path] = i end
+    end
+    local out = {}
+    for i, book in ipairs(books or {}) do out[i] = book end
+    table.sort(out, function(a, b)
+        local ra, rb = rank[a.path], rank[b.path]
+        if ra and rb then return ra < rb end
+        if ra then return true end
+        if rb then return false end
+        local ta = tostring(a.title or Store.book_title(a.path))
+        local tb = tostring(b.title or Store.book_title(b.path))
+        local la, lb = ta:lower(), tb:lower()
+        if la ~= lb then return la < lb end
+        return tostring(a.path or "") < tostring(b.path or "")
+    end)
+    return out
+end
+
 function Store.make_id(prefix, items, now)
     local base = string.format("%s%010d", prefix, now or os.time())
     local used = {}

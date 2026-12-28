@@ -1,8 +1,11 @@
 local DataStorage = require("datastorage")
+local Device = require("device")
+local ImageWidget = require("ui/widget/imagewidget")
 local UIManager = require("ui/uimanager")
 local WidgetContainer = require("ui/widget/container/widgetcontainer")
 local logger = require("logger")
 
+local BooksView = require("books")
 local ChatView = require("chat")
 local Editor = require("editor")
 local HomeView = require("home")
@@ -13,12 +16,58 @@ local PostView = require("post")
 local Store = require("store")
 local TasksView = require("tasks")
 
+local Screen = Device.screen
+
 local KindleTablet = WidgetContainer:extend{
     name = "kindletablet",
     is_doc_only = false,
 }
 
+local READER_HOME_SIZE = 72
+-- Small enough for the top margin of a book, and without a white ground, so it never hides text.
+local READER_ICON_SIZE = 18
+local READER_ICON_X = 4
+local READER_ICON_Y = -1
+
+local READER_HOME_OVERRIDES = {
+    "readermenu_tap",
+    "readermenu_ext_tap",
+    "readerconfigmenu_tap",
+    "readerconfigmenu_ext_tap",
+    "readerfooter_tap",
+    "readerhighlight_tap_select_mode",
+    "readerhighlight_tap",
+    "tap_link",
+    "tap_forward",
+    "tap_backward",
+    "inertial_scrolling_tap",
+    "tap_top_left_corner",
+    "tap_top_right_corner",
+    "tap_left_bottom_corner",
+    "tap_right_bottom_corner",
+}
+
+local ReaderHomeWidget = {}
+ReaderHomeWidget.__index = ReaderHomeWidget
+
+local function newReaderHomeWidget(plugin)
+    local icon = ImageWidget:new{
+        file = plugin.path .. "/icons/home.svg",
+        width = READER_ICON_SIZE,
+        height = READER_ICON_SIZE,
+        alpha = true,
+    }
+    return setmetatable({ icon = icon }, ReaderHomeWidget)
+end
+
+function ReaderHomeWidget:resetLayout() end
+
+function ReaderHomeWidget:paintTo(bb, x, y)
+    self.icon:paintTo(bb, x + READER_ICON_X, y + READER_ICON_Y)
+end
+
 function KindleTablet:init()
+    self.view = nil -- ReaderUI passes its ReaderView as attr.view; this is our own screen
     local ok, err = pcall(function()
         self.path = self.path or (debug.getinfo(1, "S").source:match("^@(.+/)") or "./"):gsub("/+$", "")
         self.data_path = DataStorage:getSettingsDir() .. "/kindle_tablet.lua"
@@ -36,14 +85,89 @@ function KindleTablet:init()
     end)
     if not ok then logger.err("KindleTablet init:", err) end
 
+    local returning = KindleTablet.return_home
+    if returning and not (self.ui and self.ui.document) then
+        KindleTablet.return_home = nil
+        -- The FileManager was just created under the home; reuse it when
+        -- "Thoát" is tapped, and show the home before the file list paints.
+        UIManager:nextTick(function()
+            if not self.view then pcall(self.showHome, self) end
+        end)
+    end
+
     local autostart = os.getenv("KINDLETABLET_AUTOSTART")
     if autostart and autostart ~= "" and not KindleTablet.autostarted
-        and not (self.ui and self.ui.document) then
+        and not returning and not (self.ui and self.ui.document) then
         KindleTablet.autostarted = true
         UIManager:nextTick(function()
             if not self.view then pcall(self.showHome, self) end
         end)
     end
+
+    pcall(self.installReaderHome, self)
+end
+
+function KindleTablet:installReaderHome()
+    local ui = self.ui
+    if not (ui and ui.document and ui.view and type(ui.view.registerViewModule) == "function") then
+        return
+    end
+    if self.reader_home_installed then return end
+    local widget = newReaderHomeWidget(self)
+    local ok, err = pcall(ui.view.registerViewModule, ui.view, "kindletablet_home", widget)
+    if not ok then
+        logger.warn("KindleTablet reader home:", err)
+        return
+    end
+    self.reader_home_installed = true
+    self.reader_home_widget = widget
+    self:registerReaderHomeZone()
+end
+
+function KindleTablet:registerReaderHomeZone(dimen)
+    local ui = self.ui
+    if not (ui and ui.document and type(ui.registerTouchZones) == "function") then return end
+    local width = dimen and dimen.w or Screen:getWidth()
+    local height = dimen and dimen.h or Screen:getHeight()
+    if not width or width <= 0 then width = 600 end
+    if not height or height <= 0 then height = 800 end
+    local ok, err = pcall(function()
+        ui:registerTouchZones({
+            {
+                id = "kindletablet_home_tap",
+                ges = "tap",
+                screen_zone = {
+                    ratio_x = 0,
+                    ratio_y = 0,
+                    ratio_w = math.min(1, READER_HOME_SIZE / width),
+                    ratio_h = math.min(1, READER_HOME_SIZE / height),
+                },
+                overrides = READER_HOME_OVERRIDES,
+                handler = function()
+                    return self:onReaderHomeTap()
+                end,
+            },
+        })
+    end)
+    if not ok then logger.warn("KindleTablet reader home zone:", err) end
+end
+
+function KindleTablet:onSetDimensions(dimen)
+    if self.reader_home_installed then
+        self:registerReaderHomeZone(dimen)
+    end
+end
+
+function KindleTablet:onReaderHomeTap()
+    local ui = self.ui
+    if not (ui and ui.document and type(ui.onHome) == "function") then return true end
+    KindleTablet.return_home = true
+    local ok, err = pcall(ui.onHome, ui)
+    if not ok then
+        KindleTablet.return_home = nil
+        logger.warn("KindleTablet reader home:", err)
+    end
+    return true
 end
 
 function KindleTablet:addToMainMenu(menu_items)
@@ -91,6 +215,10 @@ function KindleTablet:showNotes()
     self:showView(NotesView:new{ plugin = self })
 end
 
+function KindleTablet:showBooks()
+    self:showView(BooksView:new{ plugin = self })
+end
+
 function KindleTablet:showTasks()
     self:showView(TasksView:new{ plugin = self })
 end
@@ -123,34 +251,20 @@ function KindleTablet:toFileList()
     end
 end
 
-function KindleTablet:lastHistoryFile()
-    local ok, path = pcall(function()
-        local ReadHistory = require("readhistory")
-        ReadHistory:reload()
-        for _, item in ipairs(ReadHistory.hist or {}) do
-            if item.select_enabled and item.file then return item.file end
-        end
-        return nil
-    end)
-    if ok then return path end
-    return nil
-end
-
--- "Đọc sách": open the last book of the history, or return to the file list.
-function KindleTablet:readOrExit()
-    local path = self:lastHistoryFile()
-    if not path then
-        self:toFileList()
+function KindleTablet:openBook(view, path)
+    local ui = self.ui
+    if ui and ui.document and ui.document.file == path then
+        self.view = nil
+        if view and not view.closed then UIManager:close(view) end
         return
     end
-    local view = self.view
     self.view = nil
     if view and not view.closed then UIManager:close(view) end
     local ok, err = pcall(function()
-        require("apps/filemanager/filemanagerutil").openFile(self.ui, path, nil, true)
+        require("apps/filemanager/filemanagerutil").openFile(ui, path, nil, true)
     end)
     if not ok then
-        logger.warn("KindleTablet open last book:", err)
+        logger.warn("KindleTablet open book:", err)
         Kit.message("Không mở được sách.")
     end
 end
@@ -164,7 +278,11 @@ function KindleTablet:openDeck()
     local view = self.view
     self.view = nil
     if view and not view.closed then UIManager:close(view) end
-    local ok, err = pcall(deck.showDeck, deck)
+    local ok, err = pcall(deck.showDeck, deck, {
+        on_home = function()
+            pcall(self.showHome, self)
+        end,
+    })
     if not ok then
         logger.warn("KindleTablet open deck:", err)
         Kit.message("Không mở được Kindle Deck.")
