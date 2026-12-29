@@ -52,7 +52,7 @@ If a screen looks different, update its picture in `docs/images/`. Use only inve
 - Never overwrite a data file that did not load. `Store.load` keeps a copy with the ending `.bad`.
 - Every full repaint flashes the e-ink screen. Repaint only what changed.
 - Coordinates are for 600x800, and `kit.lua` scales them. Keep the screen clean, with no hint texts for gestures. Those go in the README.
-- The user interface is in Vietnamese. Update `README.md` (Vietnamese) and `README.en.md` together.
+- The user interface is in Vietnamese. Update `README.md` (English) and `README.vi.md` (Vietnamese) together.
 - Never commit `config.lua`, the token, real addresses, home paths, or real posts and notes. Docs use `100.64.0.10`.
 
 ## Deploy

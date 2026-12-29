@@ -1,55 +1,55 @@
 # Kindle Tablet
 
-[English](README.en.md) | Tiếng Việt
+English | [Tiếng Việt](README.vi.md)
 
-Biến một chiếc Kindle đã jailbreak thành máy tính bảng nhỏ: đọc sách, đọc bài từ X, ghi chú, quản lý việc cần làm và hỏi AI, ngay trong KOReader.
+Turn a jailbroken Kindle into a small tablet. Read books and posts from X, take notes, keep a task list and ask an AI, all inside KOReader.
 
-<img src="docs/images/home.png" width="360" alt="Màn hình chính với sáu ứng dụng">
+<img src="docs/images/home.png" width="360" alt="Home screen with six apps">
 
-Dự án gồm hai phần:
+The project has two parts:
 
-- `kindletablet.koplugin`: plugin KOReader, vẽ màn hình chính và các ứng dụng.
-- `host`: dịch vụ Python chạy trên máy tính, chỉ dùng thư viện chuẩn. Nó lấy bài từ X và hỏi Claude thay cho Kindle.
+- `kindletablet.koplugin`: a KOReader plugin that draws the home screen and the apps.
+- `host`: a Python service on your PC that uses only the standard library. It reads X and asks Claude for the Kindle.
 
-Sách, ghi chú và việc cần làm nằm trên Kindle, nên dùng được cả khi không có mạng. Đọc bài mới và Chat AI cần máy tính đang bật.
+Books, notes and tasks stay on the Kindle, so they work without a network. New posts and the AI chat need the PC to be on. The user interface is in Vietnamese.
 
-## Các ứng dụng
+## Apps
 
-Ảnh dưới đây chụp từ KOReader bản máy tính, với dữ liệu mẫu.
+These pictures come from the desktop build of KOReader, with sample data.
 
 | | | |
 |---|---|---|
-| **Đọc sách**<br><img src="docs/images/books.png" width="260" alt="Danh sách sách"> | **Trang sách**<br><img src="docs/images/reader.png" width="260" alt="Trang sách có biểu tượng ngôi nhà ở góc"> | **Đọc báo**<br><img src="docs/images/news.png" width="260" alt="Danh sách bài từ X"> |
-| **Một bài**<br><img src="docs/images/post.png" width="260" alt="Nội dung một bài"> | **Ghi chú**<br><img src="docs/images/notes.png" width="260" alt="Danh sách ghi chú"> | **Sửa ghi chú**<br><img src="docs/images/editor.png" width="260" alt="Bàn phím để sửa ghi chú"> |
-| **Việc cần làm**<br><img src="docs/images/tasks.png" width="260" alt="Danh sách việc theo ngày"> | **Chat AI**<br><img src="docs/images/chat.png" width="260" alt="Một câu hỏi và câu trả lời"> | **Kindle Deck**<br><img src="docs/images/deck.png" width="260" alt="Kindle Deck có nút Tablet"> |
+| **Đọc sách** (books)<br><img src="docs/images/books.png" width="260" alt="Book list"> | **A book page**<br><img src="docs/images/reader.png" width="260" alt="Book page with a home icon in the corner"> | **Đọc báo** (posts)<br><img src="docs/images/news.png" width="260" alt="List of posts from X"> |
+| **A post**<br><img src="docs/images/post.png" width="260" alt="Text of one post"> | **Ghi chú** (notes)<br><img src="docs/images/notes.png" width="260" alt="Note list"> | **Note editor**<br><img src="docs/images/editor.png" width="260" alt="Keyboard of the note editor"> |
+| **Việc cần làm** (tasks)<br><img src="docs/images/tasks.png" width="260" alt="Tasks grouped by day"> | **Chat AI**<br><img src="docs/images/chat.png" width="260" alt="A question and its answer"> | **Kindle Deck**<br><img src="docs/images/deck.png" width="260" alt="Kindle Deck with the Tablet button"> |
 
-- **Đọc sách** hiện sách trong thư mục chính của KOReader, hoặc thư mục `documents` nếu bạn chưa đặt. Sách đọc gần đây nằm trên cùng.
-- **Đọc báo** có hai mục: "Đã lưu" là các bài bạn đánh dấu trên X, "Bảng tin" là trang chủ X. Bấm nút tải lại ở góc trên để lấy bài mới, mỗi mục tối đa 30 bài và cách nhau ít nhất 5 phút. Ảnh và video không hiện. Bài đã mở đọc lại được khi không có mạng.
-- **Tóm tắt** ở cuối mỗi bài gửi bài đó sang Chat AI.
-- **Ghi chú** tự lưu khi bạn đóng. Bàn phím tiếng Việt gõ kiểu Telex.
-- **Việc cần làm** xếp theo quá hạn, hôm nay, ngày mai và sau đó. Chạm vào ô vuông để đánh dấu xong, chạm vào tên để sửa, giữ lâu để xóa. Việc đã xong ẩn đi từ ngày hôm sau.
-- **Chat AI** giữ một cuộc trò chuyện. Nút + bắt đầu cuộc mới, "Lưu ghi chú" chép câu trả lời sang Ghi chú.
-- **Kindle Deck** mở [Kindle Deck](https://github.com/tungnguyentu/kindle-deck) nếu bạn đã cài plugin đó.
+- **Books** shows the books in the home folder of KOReader, or in `documents` if you did not set one. The books that you read last are at the top.
+- **Posts** has two lists: "Đã lưu" is your X bookmarks, "Bảng tin" is your X home page. Tap the reload button in the top corner to get new posts. One list holds up to 30 posts, and two reloads of a list are at least 5 minutes apart. Pictures and videos do not show. You can read an opened post again without a network.
+- **Tóm tắt** (summarize) at the end of a post sends that post to the AI chat.
+- **Notes** saves when you close a note. The Vietnamese keyboard uses Telex typing.
+- **Tasks** groups your tasks into overdue, today, tomorrow and later. Tap the box to finish a task, tap the name to edit it, hold it to delete it. A finished task goes away the next day.
+- **Chat AI** keeps one conversation. The + button starts a new one. "Lưu ghi chú" copies the answer to your notes.
+- **Kindle Deck** opens [Kindle Deck](https://github.com/tungnguyentu/kindle-deck) if you installed that plugin.
 
-### Về màn hình chính
+### Go back to the home screen
 
-Trong mọi ứng dụng, chạm vào ngôi nhà ở góc trên bên trái. Khi đang đọc sách, ngôi nhà nhỏ hơn và nằm trong lề trang, nhưng cả vùng góc đó đều chạm được. Trong Kindle Deck, bấm nút "Tablet".
+In every app, tap the house in the top left corner. On a book page the house is smaller and sits in the page margin, but the whole corner accepts the tap. In Kindle Deck, tap "Tablet".
 
-"Thoát" trên màn hình chính đưa bạn về danh sách file của KOReader.
+"Thoát" (exit) on the home screen opens the KOReader file list.
 
-## Yêu cầu
+## Requirements
 
-- Kindle đã jailbreak, có KOReader. Dự án được viết và thử trên Kindle Basic 3 (KT4, 600 × 800) với KOReader v2026.07.1.
-- Máy tính Linux có Python 3.10 trở lên.
-- Cho Đọc báo: trình duyệt Ardia đang mở trên máy tính và đã đăng nhập X. Dự án không dùng API của X.
-- Cho Chat AI: Claude CLI (`claude`) đã đăng nhập trên máy tính.
-- Để dùng ngoài nhà: Tailscale trên cả hai máy.
+- A jailbroken Kindle with KOReader. The project was written for and tested on a Kindle Basic 3 (KT4, 600 × 800) with KOReader v2026.07.1.
+- A Linux PC with Python 3.10 or later.
+- For posts: the Ardia browser, open on the PC and signed in to X. The project does not use the X API.
+- For the AI chat: the Claude CLI (`claude`), signed in on the PC.
+- For use away from home: Tailscale on both devices.
 
-## Cài đặt
+## Setup
 
-### 1. Máy tính
+### 1. PC
 
-Tải dự án về rồi tạo mã truy cập:
+Download the project and create an access token:
 
 ```sh
 git clone https://github.com/tungnguyentu/kindle-tablet.git ~/Work/kindle-tablet
@@ -58,67 +58,67 @@ mkdir -p ~/.config/kindle-tablet ~/.config/systemd/user
 cp ~/Work/kindle-tablet/systemd/kindle-tablet.service ~/.config/systemd/user/
 ```
 
-Trong `~/.config/systemd/user/kindle-tablet.service`, sửa `--bind` thành địa chỉ của máy tính. Lệnh `tailscale ip -4` cho địa chỉ Tailscale, dùng được cả ở nhà lẫn bên ngoài. Nếu chỉ dùng ở nhà, bạn điền địa chỉ trong mạng nhà. Nếu bạn để dự án ở thư mục khác, sửa cả đường dẫn. Sau đó bật dịch vụ:
+In `~/.config/systemd/user/kindle-tablet.service`, set `--bind` to the address of the PC. The command `tailscale ip -4` shows the Tailscale address, which works at home and away. For home use only, enter the address in your home network. If the project is in a different folder, change the path too. Then start the service:
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user enable --now kindle-tablet
 ```
 
-Nếu máy tính dùng tường lửa, mở cổng TCP 8772 cho riêng Kindle.
+If the PC has a firewall, open TCP port 8772 for the Kindle only.
 
 ### 2. Kindle
 
-Tạo `~/.config/kindle-tablet/config.lua`. Thay `100.64.0.10` bằng địa chỉ bạn đã điền ở `--bind`:
+Create `~/.config/kindle-tablet/config.lua`. Replace `100.64.0.10` with the address that you set in `--bind`:
 
 ```sh
 (umask 077; printf 'return {\n    url = "http://100.64.0.10:8772",\n    token = "%s",\n    proxy = "http://127.0.0.1:1056",\n}\n' \
     "$(cat ~/.config/kindle-tablet/token)" > ~/.config/kindle-tablet/config.lua)
 ```
 
-`proxy` là HTTP proxy của Tailscale trên chính chiếc Kindle, cần khi Tailscale chạy ở chế độ userspace. Đổi `1056` thành cổng của bạn. Nếu dùng địa chỉ trong mạng nhà, bỏ dòng `proxy`.
+`proxy` is the HTTP proxy of Tailscale on the Kindle itself. You need it when Tailscale runs in userspace mode. Replace `1056` with your port. If you use an address in your home network, remove the `proxy` line.
 
-Thoát KOReader, cắm Kindle qua USB, rồi chép plugin và `config.lua` vào:
+Quit KOReader and connect the Kindle with USB. Then copy the plugin and `config.lua`:
 
 ```sh
 cp -r ~/Work/kindle-tablet/kindletablet.koplugin /run/media/$USER/Kindle/koreader/plugins/
 cp ~/.config/kindle-tablet/config.lua /run/media/$USER/Kindle/koreader/plugins/kindletablet.koplugin/
 ```
 
-Ngắt Kindle an toàn, mở lại KOReader, vào menu "More tools" và chọn "Kindle Tablet".
+Eject the Kindle, open KOReader again, open the "More tools" menu and select "Kindle Tablet".
 
-### 3. Cập nhật qua Wi-Fi (không bắt buộc)
+### 3. Update over Wi-Fi (optional)
 
-`deploy.sh` dùng chung khóa SSH `~/.ssh/kindle_deck_ed25519` và file địa chỉ `~/.config/kindle-deck/kindle-ip` với Kindle Deck. Cách tạo hai thứ này có trong [README của Kindle Deck](https://github.com/tungnguyentu/kindle-deck#3-cập-nhật-qua-wi-fi-không-bắt-buộc). Lệnh cần `luajit`, và máy chủ SSH của KOReader phải đang bật:
+`deploy.sh` shares the SSH key `~/.ssh/kindle_deck_ed25519` and the address file `~/.config/kindle-deck/kindle-ip` with Kindle Deck. The [Kindle Deck README](https://github.com/tungnguyentu/kindle-deck/blob/main/README.md) tells you how to create them. The script needs `luajit`, and the SSH server of KOReader must be on:
 
 ```sh
 ~/Work/kindle-tablet/deploy.sh
 ```
 
-Lệnh chạy kiểm tra của plugin, chép bản mới, và giữ bản trước ở `/mnt/us/kindletablet-previous` trên Kindle. Sau đó bạn mở lại KOReader.
+The script runs the plugin tests, copies the new version, and keeps the previous one in `/mnt/us/kindletablet-previous` on the Kindle. Then open KOReader again.
 
-## Bảo mật và dữ liệu gửi ra ngoài
+## Security and data that leaves your devices
 
-- Dịch vụ chỉ nghe ở địa chỉ nội bộ hoặc Tailscale, và yêu cầu mã truy cập ở mọi lần gọi.
-- Kết nối là HTTP. Tailscale mã hóa đường truyền. Mạng nhà thì không, nên chỉ dùng trong mạng bạn tin tưởng.
-- Ghi chú, việc cần làm và cuộc trò chuyện lưu trên Kindle, không mã hóa. Người cầm máy đọc được.
-- Câu hỏi, các tin nhắn trước trong cuộc trò chuyện và bài bạn bấm "Tóm tắt" được gửi tới Claude. Claude chạy không có công cụ nào, nên không đọc được file trên máy tính.
-- Ardia chỉ mở X khi bạn tải lại danh sách hoặc mở một bài dài lần đầu. Nó đọc và cuộn trang trong một tab riêng, không bấm gì. Bài đã đọc lưu ở `~/.cache/kindle-tablet/x`.
+- The service listens only on a private or Tailscale address, and needs the token on every request.
+- The connection is HTTP. Tailscale encrypts the traffic. A home network does not, so use only a network that you trust.
+- Notes, tasks and the conversation are on the Kindle without encryption. A person who holds the Kindle can read them.
+- Your question, the earlier messages of the conversation, and each post that you summarize go to Claude. Claude runs without tools, so it cannot read files on the PC.
+- Ardia opens X only when you reload a list or open a long post for the first time. It reads and scrolls the page in its own tab and clicks nothing. Posts that were read are in `~/.cache/kindle-tablet/x`.
 
-## Khi có lỗi
+## Troubleshooting
 
-- "Chưa kết nối được máy tính.": xem Wi-Fi và Tailscale trên Kindle, rồi chạy `systemctl --user status kindle-tablet` trên máy tính.
-- "Hãy mở Ardia trên máy tính": Ardia chưa chạy.
-- "Không đọc được X…": mở X trong Ardia và xem còn đăng nhập không.
-- Vẫn thấy bản cũ sau khi cập nhật: thoát hẳn KOReader rồi mở lại.
+- "Chưa kết nối được máy tính." (no connection to the PC): look at Wi-Fi and Tailscale on the Kindle, then run `systemctl --user status kindle-tablet` on the PC.
+- "Hãy mở Ardia trên máy tính": Ardia is not running.
+- "Không đọc được X…": open X in Ardia and make sure that you are signed in.
+- The old version still shows after an update: quit KOReader fully and open it again.
 
-## Phát triển
+## Development
 
 ```sh
 (cd host && python3 -m unittest)
 (cd kindletablet.koplugin && for t in test_*.lua; do luajit "$t" || break; done)
 ```
 
-`tools/sim.sh` chạy KOReader thật ở cỡ màn hình Kindle trên một màn hình ẩn, và `tools/fake_host.py` trả lời thay cho X và Claude. Cách dùng có trong [AGENTS.md](AGENTS.md).
+`tools/sim.sh` runs the real KOReader at the screen size of the Kindle on a hidden display. `tools/fake_host.py` answers in place of X and Claude. [AGENTS.md](AGENTS.md) shows how to use them.
 
-Biểu tượng lấy từ [Tabler Icons](https://tabler.io/icons), giấy phép MIT (`kindletablet.koplugin/icons/LICENSE-tabler-icons`).
+The icons come from [Tabler Icons](https://tabler.io/icons), MIT license (`kindletablet.koplugin/icons/LICENSE-tabler-icons`).
