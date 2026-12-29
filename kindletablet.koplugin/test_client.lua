@@ -42,12 +42,13 @@ local responses = {}
 local real_http_request = function(req)
     http_calls[#http_calls + 1] = {
         proxy = http.PROXY, url = req.url, method = req.method,
+        headers = req.headers,
     }
     local r = table.remove(responses, 1)
     if not r then r = { code = 500, body = "" } end
     if r.throws then error("connection refused") end
     if req.sink then req.sink(r.body or "") end
-    return "", r.code, {}, {}
+    return "", r.code, r.headers or {}, {}
 end
 
 package.loaded["device"] = {
@@ -103,8 +104,8 @@ local function json(text, value)
     decode_map[text] = value
     return text
 end
-local function queue(code, body, throws)
-    responses[#responses + 1] = { code = code, body = body, throws = throws }
+local function queue(code, body, throws, headers)
+    responses[#responses + 1] = { code = code, body = body, throws = throws, headers = headers }
 end
 local function reset_http()
     http.PROXY = nil
@@ -272,6 +273,95 @@ queue(400, json('{"error":"Sai mã truy cập"}', { error = "Sai mã truy cập"
 data, err, kind = request("GET", "/feed")
 eq(err, "Sai mã truy cập", "proxy 400 with error text keeps message")
 eq(kind, "host", "proxy 400 with error text kind is host")
+
+-- 4. Client.image: JPEG bytes, size, content type and marker checks ----------
+local GOOD_JPEG = "\255\216\255\224hello"
+local function image_request(path)
+    return Client.image({ path = "/tmp" }, path or "/image?id=1234567890&n=0")
+end
+
+reset_http()
+http.PROXY = "http://old.proxy:9999"
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN,
+    proxy = "http://127.0.0.1:1056" }
+queue(200, GOOD_JPEG, false, { ["Content-Type"] = "image/jpeg" })
+local bytes, ierr, ikind = image_request()
+eq(bytes, GOOD_JPEG, "image success returns bytes")
+eq(ierr, nil, "image success no error")
+eq(ikind, nil, "image success no kind")
+eq(http_calls[1] and http_calls[1].method, "GET", "image request is GET")
+eq(http_calls[1] and http_calls[1].url, "http://127.0.0.1:8779/image?id=1234567890&n=0",
+    "image request url")
+eq(http_calls[1] and http_calls[1].proxy, "http://127.0.0.1:1056",
+    "image request uses proxy")
+eq(http_calls[1] and http_calls[1].headers.Accept, "image/jpeg",
+    "image request asks for JPEG")
+eq(http_calls[1] and http_calls[1].headers.Authorization, "Bearer " .. TOKEN,
+    "image request carries token")
+eq(http.PROXY, "http://old.proxy:9999", "image request restores http.PROXY")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(200, GOOD_JPEG, false, { ["content-type"] = "IMAGE/JPEG; charset=binary" })
+bytes, ierr, ikind = image_request()
+eq(bytes, GOOD_JPEG, "image accepts content type case and parameters")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(200, GOOD_JPEG, false, { ["Content-Type"] = "image/png" })
+bytes, ierr, ikind = image_request()
+check(bytes == nil, "image rejects other content type")
+eq(ikind, "host", "other content type is host error")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(200, GOOD_JPEG, false, {})
+bytes, ierr, ikind = image_request()
+check(bytes == nil, "image rejects missing content type")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(200, "not a jpeg", false, { ["Content-Type"] = "image/jpeg" })
+bytes, ierr, ikind = image_request()
+check(bytes == nil, "image rejects non-JPEG bytes")
+eq(ikind, "host", "non-JPEG is host error")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(200, "\137PNG\13\10", false, { ["Content-Type"] = "image/jpeg" })
+bytes, ierr, ikind = image_request()
+check(bytes == nil, "image rejects PNG header even with JPEG type")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(200, string.rep("x", Client.MAX_IMAGE_BYTES + 1), false, { ["Content-Type"] = "image/jpeg" })
+bytes, ierr, ikind = image_request()
+check(bytes == nil, "image rejects body over 2 MB")
+eq(ikind, "host", "over 2 MB is host error")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+local exact = GOOD_JPEG .. string.rep("x", Client.MAX_IMAGE_BYTES - #GOOD_JPEG)
+queue(200, exact, false, { ["Content-Type"] = "image/jpeg" })
+bytes, ierr, ikind = image_request()
+eq(bytes and #bytes, Client.MAX_IMAGE_BYTES, "image accepts exactly 2 MB")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN }
+queue(400, json('{"error":"Không có ảnh này"}', { error = "Không có ảnh này" }),
+    false, { ["Content-Type"] = "application/json" })
+bytes, ierr, ikind = image_request()
+check(bytes == nil, "image error status returns nil")
+eq(ierr, "Không có ảnh này", "image error status keeps JSON error text")
+eq(ikind, "host", "image error status kind host")
+
+reset_http()
+current_config = { url = "http://127.0.0.1:8779", token = TOKEN,
+    proxy = "http://127.0.0.1:1056" }
+queue(503, "", false, {})
+bytes, ierr, ikind = image_request()
+eq(ierr, Client.NO_PC, "image proxy 503 gives NO_PC")
+eq(ikind, "net", "image proxy 503 kind net")
 
 -- 5. Client.wait: net retries after a good answer -----------------------------
 local function wait_case(steps, view)

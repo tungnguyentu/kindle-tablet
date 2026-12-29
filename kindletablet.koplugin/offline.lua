@@ -65,12 +65,37 @@ local function valid_post_id(id)
         and id:match("^[0-9A-Za-z_-]+$") ~= nil
 end
 
+local function valid_image_id(id)
+    return type(id) == "string" and #id >= 1 and #id <= 40
+        and id:match("^[0-9]+$") ~= nil
+end
+
+local function valid_image_n(n)
+    return type(n) == "number" and n == n and n >= 0 and n <= 99
+        and n == math.floor(n)
+end
+
 local function feed_path(dir, name)
     return dir .. "/feed_" .. name .. ".lua"
 end
 
 local function post_path(dir, id)
     return dir .. "/posts/" .. id .. ".lua"
+end
+
+-- Pictures live beside their saved post, named only by a checked numeric post
+-- id and a checked picture number.
+function Cache.image_path(dir, id, n)
+    if not valid_image_id(id) or not valid_image_n(n) then return nil end
+    return dir .. "/posts/" .. id .. "-" .. string.format("%d", n) .. ".jpg"
+end
+
+local function remove_images(dir, id)
+    if not valid_image_id(id) then return end
+    for n = 0, 99 do
+        local path = Cache.image_path(dir, id, n)
+        if path then os.remove(path) end
+    end
 end
 
 local function index_path(dir)
@@ -107,11 +132,26 @@ local function serialize_post(post)
         string.format("  text = %s, quote = %s, article = %s, media = %s, more = %s,",
             quote(post.text), quote(post.quote), quote(post.article),
             boolean(post.media), boolean(post.more)),
-        "  blocks = {",
     }
+    if type(post.images) == "table" then
+        lines[#lines + 1] = "  images = {"
+        for _, image in ipairs(post.images) do
+            lines[#lines + 1] = string.format(
+                "    { url = %s, video = %s, quote = %s },",
+                quote(image.url or ""), boolean(image.video), boolean(image.quote))
+        end
+        lines[#lines + 1] = "  },"
+    end
+    lines[#lines + 1] = "  blocks = {"
     for _, block in ipairs(post.blocks or {}) do
-        lines[#lines + 1] = string.format("    { kind = %s, text = %s },",
-            quote(block.kind), quote(block.text))
+        if block.kind == "image" then
+            lines[#lines + 1] = string.format(
+                "    { kind = \"image\", n = %d, w = %s, h = %s },",
+                block.n, tostring(block.w), tostring(block.h))
+        else
+            lines[#lines + 1] = string.format("    { kind = %s, text = %s },",
+                quote(block.kind), quote(block.text))
+        end
     end
     lines[#lines + 1] = "  },"
     lines[#lines + 1] = "}"
@@ -183,7 +223,10 @@ local function touch(dir, id)
     end
     while #out > Cache.MAX_POSTS do
         local removed = table.remove(out)
-        if valid_post_id(removed) then os.remove(post_path(dir, removed)) end
+        if valid_post_id(removed) then
+            os.remove(post_path(dir, removed))
+            remove_images(dir, removed)
+        end
     end
     write_index(dir, out)
     return out
@@ -204,6 +247,15 @@ function Cache.read_post(dir, id)
     if not post.id then post.id = id end
     post.blocks = Feed.normalize_blocks(raw.blocks, post)
     return post
+end
+
+-- Save one picture atomically (temporary name first, then rename).
+function Cache.save_image(dir, id, n, data)
+    local path = Cache.image_path(dir, id, n)
+    if not path then return false, "invalid image path" end
+    if type(data) ~= "string" or #data == 0 then return false, "empty image" end
+    ensure_dir(dir)
+    return write_file(path, data)
 end
 
 function Cache.write_post(dir, id, post)

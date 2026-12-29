@@ -3,6 +3,9 @@
 -- modules here, so test_feed.lua runs with plain luajit.
 local Feed = {}
 
+Feed.MAX_IMAGE_N = 99
+Feed.MAX_IMAGE_SIDE = 10000
+
 -- Text helpers ---------------------------------------------------------------
 
 function Feed.trim(s)
@@ -231,7 +234,23 @@ function Feed.normalize_post(raw)
         article = str(raw.article),
         media = raw.media == true,
         more = raw.more == true,
+        images = Feed.normalize_images(raw.images),
     }
+end
+
+-- A missing images list (nil) means a post saved by an older version; an
+-- empty list means a newer saved post that has no pictures.
+function Feed.normalize_images(raw)
+    if type(raw) ~= "table" then return nil end
+    local out = {}
+    for _, item in ipairs(raw) do
+        if type(item) == "table" then
+            local image = { video = item.video == true, quote = item.quote == true }
+            if type(item.url) == "string" then image.url = Feed.trim(item.url) end
+            out[#out + 1] = image
+        end
+    end
+    return out
 end
 
 function Feed.normalize_feed(raw)
@@ -287,11 +306,48 @@ local function blocks_from_post(post)
     return out
 end
 
+local function valid_side(v)
+    return type(v) == "number" and v == v and v > 0 and v < math.huge
+        and v <= Feed.MAX_IMAGE_SIDE
+end
+
+function Feed.image_block_valid(block)
+    if type(block) ~= "table" or block.kind ~= "image" then return false end
+    local n = block.n
+    if type(n) ~= "number" or n ~= n or n < 0 or n > Feed.MAX_IMAGE_N
+        or n ~= math.floor(n) then
+        return false
+    end
+    return valid_side(block.w) and valid_side(block.h)
+end
+
+-- Fit an image into a column and a page height without changing its shape.
+function Feed.image_box(w, h, max_width, max_height)
+    w, h = tonumber(w), tonumber(h)
+    if not w or not h or w <= 0 or h <= 0 then return 0, 0 end
+    local out_w = max_width
+    local out_h = out_w * h / w
+    if out_h > max_height then
+        out_h = max_height
+        out_w = out_h * w / h
+    end
+    return out_w, out_h
+end
+
 function Feed.normalize_blocks(raw_blocks, post)
     local out = {}
     if type(raw_blocks) == "table" then
         for _, block in ipairs(raw_blocks) do
-            if type(block) == "table" and type(block.text) == "string" then
+            if type(block) == "table" and block.kind == "image" then
+                if Feed.image_block_valid(block) then
+                    out[#out + 1] = {
+                        kind = "image",
+                        n = math.floor(block.n),
+                        w = block.w,
+                        h = block.h,
+                    }
+                end
+            elseif type(block) == "table" and type(block.text) == "string" then
                 local kind = BLOCK_KINDS[block.kind] and block.kind or "p"
                 local text = newlines(block.text)
                 if kind ~= "code" then text = Feed.clean_text(text) else
@@ -317,7 +373,8 @@ function Feed.post_plain_text(blocks, post)
     local parts = {}
     if type(blocks) == "table" then
         for _, block in ipairs(blocks) do
-            if type(block) == "table" and type(block.text) == "string" and block.text ~= "" then
+            if type(block) == "table" and block.kind ~= "image"
+                and type(block.text) == "string" and block.text ~= "" then
                 parts[#parts + 1] = block.text
             end
         end

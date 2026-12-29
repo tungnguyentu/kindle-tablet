@@ -369,6 +369,44 @@ function Page:add_icon(name, x, y, size, opts)
     return item
 end
 
+-- A picture from a file, drawn by KOReader's ImageWidget in the screen's
+-- gray palette. ImageWidget dithers when the screen supports it. A broken or
+-- missing file leaves an empty (but harmless) item.
+function Page:add_image(file, x, y, w, h, opts)
+    opts = opts or {}
+    local px, py = self:X(x), self:Y(y)
+    local pw, ph = self:X(x + w) - px, self:Y(y + h) - py
+    if pw < 1 then pw = 1 end
+    if ph < 1 then ph = 1 end
+    local widget = nil
+    local ok, made = pcall(ImageWidget.new, ImageWidget, {
+        file = file,
+        width = pw,
+        height = ph,
+        alpha = false,
+        file_do_cache = false,
+    })
+    if ok and made then
+        local rok = pcall(function() return made:getSize() end)
+        if rok then
+            -- E-ink pictures are gray, even on a screen whose renderer is color.
+            if made._bb then
+                pcall(function() made._bb:adjustSaturation(0) end)
+            end
+            widget = made
+        else
+            pcall(function() made:free() end)
+        end
+    end
+    local item = {
+        kind = "image", widget = widget,
+        x = px, y = py, w = pw, h = ph,
+        hidden = false, file = file,
+    }
+    self.items[#self.items + 1] = item
+    return item
+end
+
 function Page:add_box(x, y, w, h, opts)
     opts = opts or {}
     local item = {
@@ -479,6 +517,10 @@ function Page:paintTo(bb, x, y)
             bb:paintRect(ix, iy, item.w, item.h, item.color)
         elseif item.kind == "icon" or item.kind == "text" then
             item.widget:paintTo(bb, ix, iy)
+        elseif item.kind == "image" then
+            if item.widget then
+                pcall(item.widget.paintTo, item.widget, bb, ix, iy)
+            end
         end
         end
     end

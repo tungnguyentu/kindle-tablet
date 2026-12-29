@@ -14,10 +14,10 @@ A KOReader plugin gives a jailbroken Kindle a home screen with small apps. A Pyt
 | `kindletablet.koplugin/lunar.lua` | Vietnamese lunar calendar as plain logic |
 | `kindletablet.koplugin/fonts/` | Phudu, for numbers and short titles only, because it has capitals only |
 | `kindletablet.koplugin/feed.lua` | Posts, text layout and chat payload as plain logic |
-| `kindletablet.koplugin/offline.lua` | Saved posts and the saved conversation on the Kindle |
+| `kindletablet.koplugin/offline.lua` | Saved posts with their pictures, and the saved conversation, on the Kindle |
 | `kindletablet.koplugin/powerkey.lua` | Ignores the power button while KOReader is open |
 | `kindletablet.koplugin/client.lua` | HTTP requests, the Tailscale proxy, and polling |
-| `host/server.py` | Service with a token: `/feed`, `/refresh`, `/post`, `/chat` |
+| `host/server.py` | Service with a token: `/feed`, `/refresh`, `/post`, `/image`, `/chat` |
 | `host/x_posts.py`, `host/x_page.js` | Reads X in the Ardia browser of the user, and the cache |
 | `host/chat.py` | Asks Claude through the Claude CLI |
 | `tools/sim.sh`, `tools/fake_host.py` | Simulator, and a host with invented posts and answers |
@@ -46,6 +46,7 @@ If a screen looks different, update its picture in `docs/images/`. Use only inve
 
 - Never use the X API. Posts come only from Ardia, and only when the user asks. `x_page.js` reads and scrolls its own tab and never clicks.
 - Every screen needs a visible way back to the home screen. This includes books and Kindle Deck (`showDeck{ on_home = ... }`).
+- The PC downloads pictures only from the public picture server of X (`https://pbs.twimg.com`), with no login data. The Kindle asks for a picture by post id and number, never by address.
 - A post id only selects from the lists that the service read before. Keep it that way.
 - Claude runs without tools, MCP servers and settings, because posts are untrusted text.
 - `client.lua` accepts only a proxy on `127.0.0.1`. A remote proxy can see the token.

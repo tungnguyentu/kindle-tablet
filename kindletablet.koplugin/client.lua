@@ -76,9 +76,30 @@ function Client.has_network()
     return true
 end
 
--- Returns data_table or nil, error_message, error_kind ("net" or "host").
-function Client.request(plugin, method, path, body, timeout)
-    local ok, result, err, kind = pcall(function()
+Client.MAX_IMAGE_BYTES = 2 * 1024 * 1024
+
+local function header_value(headers, name)
+    if type(headers) ~= "table" then return nil end
+    local want = name:lower()
+    for key, value in pairs(headers) do
+        if type(key) == "string" and key:lower() == want then
+            if type(value) == "table" then value = value[1] end
+            if type(value) == "string" then return value end
+        end
+    end
+    return nil
+end
+
+local function is_jpeg_content_type(value)
+    if type(value) ~= "string" then return false end
+    value = value:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+    return value == "image/jpeg" or value:match("^image/jpeg%s*;") ~= nil
+end
+
+-- Shared HTTP transport: config, token, proxy, timeouts and the request sink.
+-- Callers decide how to validate the returned bytes.
+local function http_request_bytes(plugin, method, path, body, timeout, accept, max_bytes)
+    local ok, raw, err, kind = pcall(function()
         local config = Client.load_config(plugin and plugin.path)
         if not config or not Client.has_network() then
             return nil, Client.NO_PC, "net"
@@ -91,13 +112,31 @@ function Client.request(plugin, method, path, body, timeout)
             end
             payload = encoded
         end
-        local sink_table = {}
+        local chunks = {}
+        local total = 0
+        local too_big = false
+        local sink
+        if max_bytes then
+            sink = function(chunk)
+                if chunk then
+                    total = total + #chunk
+                    if total > max_bytes then
+                        too_big = true
+                        return nil
+                    end
+                    chunks[#chunks + 1] = chunk
+                end
+                return 1
+            end
+        else
+            sink = socketutil.table_sink(chunks)
+        end
         local req = {
             url = config.url .. path,
             method = method,
             redirect = false,
             headers = {
-                ["Accept"] = "application/json",
+                ["Accept"] = accept or "application/json",
                 ["Authorization"] = "Bearer " .. config.token,
             },
         }
@@ -109,27 +148,51 @@ function Client.request(plugin, method, path, body, timeout)
         local prev_block = socketutil.block_timeout
         local prev_total = socketutil.total_timeout
         local saved_proxy = http.PROXY
-        local rok, code, _, status = pcall(function()
+        local rok, code, headers, status = pcall(function()
             http.PROXY = config.proxy
             socketutil:set_timeout(timeout or Client.TOTAL_TIMEOUT, timeout or Client.TOTAL_TIMEOUT)
-            req.sink = socketutil.table_sink(sink_table)
+            req.sink = sink
             return socket.skip(1, http.request(req))
         end)
         http.PROXY = saved_proxy
         pcall(function() socketutil:set_timeout(prev_block, prev_total) end)
-        if not rok then
+        if too_big then
+            return nil, "Ảnh quá lớn", "host"
+        end
+        if not rok or type(code) ~= "number" then
             return nil, Client.NO_PC, "net"
         end
-        if type(code) ~= "number" then
-            return nil, Client.NO_PC, "net"
+        local response = table.concat(chunks)
+        if max_bytes and #response > max_bytes then
+            return nil, "Ảnh quá lớn", "host"
         end
-        local response = table.concat(sink_table)
+        return {
+            body = response,
+            code = code,
+            headers = type(headers) == "table" and headers or {},
+            config = config,
+            status = status,
+        }
+    end)
+    if not ok then
+        logger.warn("KindleTablet client:", raw)
+        return nil, Client.NO_PC, "net"
+    end
+    return raw, err, kind
+end
+
+-- Returns data_table or nil, error_message, error_kind ("net" or "host").
+function Client.request(plugin, method, path, body, timeout)
+    local ok, result, err, kind = pcall(function()
+        local raw, herr, hkind = http_request_bytes(plugin, method, path, body, timeout, "application/json", nil)
+        if not raw then return nil, herr, hkind end
+        local response = raw.body or ""
         local decoded = nil
         if response ~= "" then
             local dok, data = pcall(rapidjson.decode, response)
             if dok and data ~= nil and data ~= rapidjson.null then decoded = data end
         end
-        if code == 200 then
+        if raw.code == 200 then
             if type(decoded) ~= "table" then
                 return nil, "Lỗi máy chủ", "host"
             end
@@ -138,7 +201,7 @@ function Client.request(plugin, method, path, body, timeout)
         if type(decoded) == "table" and type(decoded.error) == "string" and decoded.error ~= "" then
             return nil, decoded.error, "host"
         end
-        if config.proxy and (code == 502 or code == 503 or code == 504) then
+        if raw.config and raw.config.proxy and (raw.code == 502 or raw.code == 503 or raw.code == 504) then
             -- The Tailscale userspace proxy sends these when the PC is unreachable.
             return nil, Client.NO_PC, "net"
         end
@@ -150,6 +213,42 @@ function Client.request(plugin, method, path, body, timeout)
     end
     return result, err, kind
 end
+
+-- Returns JPEG bytes or nil, error_message, error_kind.
+function Client.image(plugin, path, timeout)
+    local ok, result, err, kind = pcall(function()
+        local raw, herr, hkind = http_request_bytes(plugin, "GET", path, nil, timeout, "image/jpeg", Client.MAX_IMAGE_BYTES)
+        if not raw then return nil, herr, hkind end
+        local body = raw.body or ""
+        if raw.code == 200 then
+            if not is_jpeg_content_type(header_value(raw.headers, "content-type")) then
+                return nil, "Không phải ảnh JPEG", "host"
+            end
+            if #body < 2 or body:byte(1) ~= 0xFF or body:byte(2) ~= 0xD8 then
+                return nil, "Dữ liệu ảnh không hợp lệ", "host"
+            end
+            return body
+        end
+        local decoded = nil
+        if body ~= "" then
+            local dok, data = pcall(rapidjson.decode, body)
+            if dok and type(data) == "table" then decoded = data end
+        end
+        if type(decoded) == "table" and type(decoded.error) == "string" and decoded.error ~= "" then
+            return nil, decoded.error, "host"
+        end
+        if raw.config and raw.config.proxy and (raw.code == 502 or raw.code == 503 or raw.code == 504) then
+            return nil, Client.NO_PC, "net"
+        end
+        return nil, "Lỗi máy chủ", "host"
+    end)
+    if not ok then
+        logger.warn("KindleTablet client:", result)
+        return nil, Client.NO_PC, "net"
+    end
+    return result, err, kind
+end
+Client.get_image = Client.image
 
 -- Poll request_fn until data.busy is not true. on_done(data) or
 -- on_error(message, kind) runs once; stop() cancels quietly.

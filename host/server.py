@@ -96,10 +96,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args) -> None:
         log.info("%s %s", self.address_string(), fmt % args)
 
-    def _send(self, status: int, payload: dict) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    def _send(self, status: int, payload: dict | bytes) -> None:
+        picture = isinstance(payload, bytes)
+        body = payload if picture else json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Type", "image/jpeg" if picture else "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
@@ -119,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": str(exc)})
 
     def do_GET(self) -> None:
-        self._handle({"/feed": self._feed, "/post": self._post, "/chat": self._answer})
+        self._handle({"/feed": self._feed, "/post": self._post, "/image": self._image, "/chat": self._answer})
 
     def do_POST(self) -> None:
         self._handle({"/refresh": self._refresh, "/chat": self._ask})
@@ -145,6 +146,9 @@ class Handler(BaseHTTPRequestHandler):
         self.server.jobs.start(key, lambda: self.server.posts.post(post_id), again="retry" in query)
         job = self.server.jobs.get(key)
         return {"busy": job["busy"], "error": job["error"], "post": job["result"]}
+
+    def _image(self, query: dict) -> bytes:
+        return self.server.posts.image(query.get("id", ""), query.get("n", ""))
 
     def _ask(self, query: dict) -> dict:
         chat = self._chat_id(query)
