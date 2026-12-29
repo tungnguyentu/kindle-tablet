@@ -37,6 +37,10 @@ Trong mọi ứng dụng, chạm vào ngôi nhà ở góc trên bên trái. Khi 
 
 "Thoát" trên màn hình chính đưa bạn về danh sách file của KOReader.
 
+### Ngủ và nút nguồn
+
+Khi KOReader đang mở, plugin bỏ qua nút nguồn, nên nút bị mòn hoặc quá nhạy không làm Kindle ngủ được. Muốn cho máy ngủ, chạm "Ngủ" trên màn hình chính. Hẹn giờ tự ngủ của KOReader vẫn hoạt động. Muốn đánh thức máy, bấm nút nguồn. Nếu bạn giữ nút nguồn, máy vẫn khởi động lại.
+
 ## Yêu cầu
 
 - Kindle đã jailbreak, có KOReader. Dự án được viết và thử trên Kindle Basic 3 (KT4, 600 × 800) với KOReader v2026.07.1.

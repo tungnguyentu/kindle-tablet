@@ -55,11 +55,15 @@ function HomeView:build()
     self:clear()
     local now = os.time()
 
-    -- Status row: date, Thoát, wifi only when connected, battery percent.
+    -- Status row: date, Ngủ, Thoát, wifi only when connected, battery percent.
     self:add_text(Store.date_heading(now), 24, 38, 19, { bold = true })
     self:add_text("Thoát", 476, 38, 17, { bold = true, align = "right" })
     self:tap(420, 8, 60, 56, {
         on_tap = function() self.plugin:toFileList() end,
+    })
+    self:add_text("Ngủ", 392, 38, 17, { bold = true, align = "right" })
+    self:tap(336, 8, 80, 56, {
+        on_tap = function() UIManager:suspend() end,
     })
     local connected = wifi_connected()
     self.wifi_item = self:add_icon("wifi", 484, 18, 24)

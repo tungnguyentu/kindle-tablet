@@ -37,6 +37,10 @@ In every app, tap the house in the top left corner. On a book page the house is 
 
 To open the KOReader file list, tap the exit button to the left of the Wi-Fi icon on the home screen.
 
+### Sleep and the power button
+
+While KOReader is open, the plugin ignores the power button, so a worn or very sensitive button cannot put the Kindle to sleep. To sleep, tap the button to the left of the exit button on the home screen. The auto suspend timer of KOReader still works. To wake the Kindle, press the power button. If you hold the power button, the Kindle still restarts.
+
 ## Requirements
 
 - A jailbroken Kindle with KOReader. The project was written for and tested on a Kindle Basic 3 (KT4, 600 × 800) with KOReader v2026.07.1.

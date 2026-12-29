@@ -13,6 +13,7 @@ local Kit = require("kit")
 local NewsView = require("news")
 local NotesView = require("notes")
 local PostView = require("post")
+local PowerKey = require("powerkey")
 local Store = require("store")
 local TasksView = require("tasks")
 
@@ -84,6 +85,9 @@ function KindleTablet:init()
         end
     end)
     if not ok then logger.err("KindleTablet init:", err) end
+
+    local ok_key, err_key = pcall(PowerKey.install, Device, UIManager, require("pluginshare"), logger)
+    if not ok_key then logger.warn("KindleTablet power button:", err_key) end
 
     local returning = KindleTablet.return_home
     if returning and not (self.ui and self.ui.document) then
@@ -301,6 +305,7 @@ function KindleTablet:onSuspend()
 end
 
 function KindleTablet:onResume()
+    if PowerKey.enable then PowerKey.enable() end
     local ok, err = pcall(function()
         if self.view and not self.view.closed and self.view.handleResume then
             self.view:handleResume()

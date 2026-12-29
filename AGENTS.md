@@ -12,6 +12,7 @@ A KOReader plugin gives a jailbroken Kindle a home screen with small apps. A Pyt
 | `kindletablet.koplugin/store.lua` | Notes, tasks, dates and book order as plain logic, and the data file |
 | `kindletablet.koplugin/feed.lua` | Posts, text layout and chat payload as plain logic |
 | `kindletablet.koplugin/offline.lua` | Saved posts and the saved conversation on the Kindle |
+| `kindletablet.koplugin/powerkey.lua` | Ignores the power button while KOReader is open |
 | `kindletablet.koplugin/client.lua` | HTTP requests, the Tailscale proxy, and polling |
 | `host/server.py` | Service with a token: `/feed`, `/refresh`, `/post`, `/chat` |
 | `host/x_posts.py`, `host/x_page.js` | Reads X in the Ardia browser of the user, and the cache |
