@@ -26,6 +26,48 @@ eq(Feed.age_text(nil, base), nil, "age missing time")
 eq(Feed.age_text(base - 61 * 60, base), "1 giờ", "age 61 minutes")
 eq(Feed.age_text(base - 25 * 3600, base), "1 ngày", "age 25 hours")
 
+-- Age parts for the news margin ------------------------------------------------
+local ap = Feed.age_parts(base - 20 * 60, base)
+eq(ap.number, "20", "age parts minutes number")
+eq(ap.unit, "phút", "age parts minutes unit")
+ap = Feed.age_parts(base - 3 * 3600, base)
+eq(ap.number, "3", "age parts hours number")
+eq(ap.unit, "giờ", "age parts hours unit")
+ap = Feed.age_parts(base - 2 * 86400, base)
+eq(ap.number, "2", "age parts days number")
+eq(ap.unit, "ngày", "age parts days unit")
+ap = Feed.age_parts(base - 45 * 86400, base)
+eq(ap.number, "1", "age parts months number")
+eq(ap.unit, "tháng", "age parts months unit")
+ap = Feed.age_parts(base - 400 * 86400, base)
+eq(ap.number, "1", "age parts years number")
+eq(ap.unit, "năm", "age parts years unit")
+check(Feed.age_parts(nil, base) == nil, "age parts missing time")
+check(Feed.age_parts(0, base) == nil, "age parts zero time")
+ap = Feed.age_parts(base - 30, base)
+eq(ap.number, "0", "age parts under a minute")
+eq(ap.unit, "phút", "age parts under a minute unit")
+
+-- News title -----------------------------------------------------------------
+eq(Feed.news_title({ article = "Tiêu đề", text = "Dòng 1\nDòng 2" }), "Tiêu đề", "news title uses article")
+eq(Feed.news_title({ article = "", text = "Dòng 1\nDòng 2" }), "Dòng 1", "news title uses first line")
+eq(Feed.news_title({}), "", "news title empty")
+
+-- News byline ----------------------------------------------------------------
+eq(Feed.news_byline({ author = "Minh Anh", article = "Dài" }), "Minh Anh, bài dài", "byline long article")
+eq(Feed.news_byline({ author = "Hoàng Long", text = "Ngắn" }), "Hoàng Long", "byline short")
+eq(Feed.news_byline({}), "Bài viết", "byline empty author")
+
+-- Chat answer blocks ----------------------------------------------------------
+local ab = Feed.answer_blocks("Bạn cần 3 bìa đậu.\n1. Nấu cơm trước.\n2) Rán đậu.")
+eq(#ab, 3, "answer blocks count")
+eq(ab[1].kind, "p", "answer block paragraph")
+eq(ab[2].kind, "li", "answer block numbered")
+eq(ab[2].number, "1", "answer block number")
+eq(ab[2].text, "Nấu cơm trước.", "answer block number text")
+eq(ab[3].number, "2", "answer block paren number")
+eq(#Feed.answer_blocks("\n\n"), 0, "answer blocks empty")
+
 -- Time parsing is UTC and zone independent -------------------------------------
 local stamp = os.time{ year = 2026, month = 12, day = 28, hour = 9, min = 41, sec = 0 }
 local iso = os.date("!%Y-%m-%dT%H:%M:%S.000Z", stamp)

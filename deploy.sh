@@ -9,7 +9,7 @@ plugins=/mnt/us/koreader/plugins
 for f in *.lua; do luajit -bl "$f" >/dev/null; done
 for t in test_*.lua; do luajit "$t"; done
 [ -e "$config" ] || { echo "Missing $config"; exit 1; }
-files="$(ls *.lua | grep -vE "^(test_.*|config).lua$") icons"
+files="$(ls *.lua | grep -vE "^(test_.*|config).lua$") icons fonts"
 # The checksums travel inside the archive: the Kindle's SSH server refuses a very long command.
 sums=$(mktemp -d)
 cp "$config" "$sums/config.lua"

@@ -3,6 +3,9 @@
 -- modules here, so test_feed.lua runs with plain luajit.
 local Feed = {}
 
+Feed.MAX_IMAGE_N = 99
+Feed.MAX_IMAGE_SIDE = 10000
+
 -- Text helpers ---------------------------------------------------------------
 
 function Feed.trim(s)
@@ -125,6 +128,31 @@ function Feed.age_text(ts, now)
     return string.format("%d ngày", math.floor(hours / 24))
 end
 
+-- Age split into the number and unit shown in the news margin.
+-- Older dates become months and years; a missing or invalid time gives nil.
+function Feed.age_parts(ts, now)
+    ts, now = tonumber(ts), tonumber(now)
+    if not ts or not now or ts <= 0 then return nil end
+    local diff = now - ts
+    if diff < 0 then diff = 0 end
+    local minutes = math.floor(diff / 60)
+    if minutes < 60 then
+        return { number = tostring(minutes), unit = "phút" }
+    end
+    local hours = math.floor(minutes / 60)
+    if hours < 24 then
+        return { number = tostring(hours), unit = "giờ" }
+    end
+    local days = math.floor(hours / 24)
+    if days < 30 then
+        return { number = tostring(days), unit = "ngày" }
+    end
+    if days < 365 then
+        return { number = tostring(math.floor(days / 30)), unit = "tháng" }
+    end
+    return { number = tostring(math.max(1, math.floor(days / 365))), unit = "năm" }
+end
+
 function Feed.author_of(post)
     if type(post) ~= "table" then return "" end
     local author = Feed.trim(Feed.sanitize_text(post.author))
@@ -144,6 +172,25 @@ function Feed.row_title(post)
     local article = Feed.clean_text(Feed.sanitize_text(post.article))
     if article ~= "" then return article end
     return Feed.clean_text(Feed.sanitize_text(post.text))
+end
+
+-- News list title: the article title, or the first paragraph of a short post.
+function Feed.news_title(post)
+    if type(post) ~= "table" then return "" end
+    local article = Feed.clean_text(Feed.sanitize_text(post.article))
+    if article ~= "" then return article end
+    local text = Feed.clean_text(Feed.sanitize_text(post.text))
+    local first = text:match("^[^\n]*") or ""
+    return Feed.trim(first)
+end
+
+-- The line under a news title: author, with ", bài dài" for a full article.
+function Feed.news_byline(post)
+    if type(post) ~= "table" then return "Bài viết" end
+    local author = Feed.author_of(post)
+    if author == "" then author = "Bài viết" end
+    if Feed.is_long(post) then return author .. ", bài dài" end
+    return author
 end
 
 function Feed.meta_line(post, now)
@@ -187,7 +234,23 @@ function Feed.normalize_post(raw)
         article = str(raw.article),
         media = raw.media == true,
         more = raw.more == true,
+        images = Feed.normalize_images(raw.images),
     }
+end
+
+-- A missing images list (nil) means a post saved by an older version; an
+-- empty list means a newer saved post that has no pictures.
+function Feed.normalize_images(raw)
+    if type(raw) ~= "table" then return nil end
+    local out = {}
+    for _, item in ipairs(raw) do
+        if type(item) == "table" then
+            local image = { video = item.video == true, quote = item.quote == true }
+            if type(item.url) == "string" then image.url = Feed.trim(item.url) end
+            out[#out + 1] = image
+        end
+    end
+    return out
 end
 
 function Feed.normalize_feed(raw)
@@ -243,11 +306,48 @@ local function blocks_from_post(post)
     return out
 end
 
+local function valid_side(v)
+    return type(v) == "number" and v == v and v > 0 and v < math.huge
+        and v <= Feed.MAX_IMAGE_SIDE
+end
+
+function Feed.image_block_valid(block)
+    if type(block) ~= "table" or block.kind ~= "image" then return false end
+    local n = block.n
+    if type(n) ~= "number" or n ~= n or n < 0 or n > Feed.MAX_IMAGE_N
+        or n ~= math.floor(n) then
+        return false
+    end
+    return valid_side(block.w) and valid_side(block.h)
+end
+
+-- Fit an image into a column and a page height without changing its shape.
+function Feed.image_box(w, h, max_width, max_height)
+    w, h = tonumber(w), tonumber(h)
+    if not w or not h or w <= 0 or h <= 0 then return 0, 0 end
+    local out_w = max_width
+    local out_h = out_w * h / w
+    if out_h > max_height then
+        out_h = max_height
+        out_w = out_h * w / h
+    end
+    return out_w, out_h
+end
+
 function Feed.normalize_blocks(raw_blocks, post)
     local out = {}
     if type(raw_blocks) == "table" then
         for _, block in ipairs(raw_blocks) do
-            if type(block) == "table" and type(block.text) == "string" then
+            if type(block) == "table" and block.kind == "image" then
+                if Feed.image_block_valid(block) then
+                    out[#out + 1] = {
+                        kind = "image",
+                        n = math.floor(block.n),
+                        w = block.w,
+                        h = block.h,
+                    }
+                end
+            elseif type(block) == "table" and type(block.text) == "string" then
                 local kind = BLOCK_KINDS[block.kind] and block.kind or "p"
                 local text = newlines(block.text)
                 if kind ~= "code" then text = Feed.clean_text(text) else
@@ -273,7 +373,8 @@ function Feed.post_plain_text(blocks, post)
     local parts = {}
     if type(blocks) == "table" then
         for _, block in ipairs(blocks) do
-            if type(block) == "table" and type(block.text) == "string" and block.text ~= "" then
+            if type(block) == "table" and block.kind ~= "image"
+                and type(block.text) == "string" and block.text ~= "" then
                 parts[#parts + 1] = block.text
             end
         end
@@ -456,6 +557,25 @@ function Feed.chat_payload(messages)
     local ordered = {}
     for i = #out, 1, -1 do ordered[#ordered + 1] = out[i] end
     return ordered
+end
+
+-- Split a chat answer into paragraphs and numbered steps. Pure structure;
+-- ChatView wraps each block with the measured font width.
+function Feed.answer_blocks(text)
+    local out = {}
+    local clean = Feed.clean_text(Feed.sanitize_text(text))
+    for _, line in ipairs(Feed.split_lines(clean)) do
+        local trimmed = Feed.trim(line)
+        if trimmed ~= "" then
+            local number, rest = trimmed:match("^(%d+)[%.%)]%s*(.+)$")
+            if number and rest and rest ~= "" then
+                out[#out + 1] = { kind = "li", number = number, text = rest }
+            else
+                out[#out + 1] = { kind = "p", text = trimmed }
+            end
+        end
+    end
+    return out
 end
 
 function Feed.normalize_chat(raw)
