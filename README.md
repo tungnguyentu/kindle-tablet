@@ -19,23 +19,23 @@ These pictures come from the desktop build of KOReader, with sample data.
 
 | | | |
 |---|---|---|
-| **Đọc sách** (books)<br><img src="docs/images/books.png" width="260" alt="Book list"> | **A book page**<br><img src="docs/images/reader.png" width="260" alt="Book page with a home icon in the corner"> | **Đọc báo** (posts)<br><img src="docs/images/news.png" width="260" alt="List of posts from X"> |
-| **A post**<br><img src="docs/images/post.png" width="260" alt="Text of one post"> | **Ghi chú** (notes)<br><img src="docs/images/notes.png" width="260" alt="Note list"> | **Note editor**<br><img src="docs/images/editor.png" width="260" alt="Keyboard of the note editor"> |
-| **Việc cần làm** (tasks)<br><img src="docs/images/tasks.png" width="260" alt="Tasks grouped by day"> | **Chat AI**<br><img src="docs/images/chat.png" width="260" alt="A question and its answer"> | **Kindle Deck**<br><img src="docs/images/deck.png" width="260" alt="Kindle Deck with the Tablet button"> |
+| **Books**<br><img src="docs/images/books.png" width="260" alt="Book list"> | **A book page**<br><img src="docs/images/reader.png" width="260" alt="Book page with a home icon in the corner"> | **Posts**<br><img src="docs/images/news.png" width="260" alt="List of posts from X"> |
+| **A post**<br><img src="docs/images/post.png" width="260" alt="Text of one post"> | **Notes**<br><img src="docs/images/notes.png" width="260" alt="Note list"> | **Note editor**<br><img src="docs/images/editor.png" width="260" alt="Keyboard of the note editor"> |
+| **Tasks**<br><img src="docs/images/tasks.png" width="260" alt="Tasks grouped by day"> | **Chat AI**<br><img src="docs/images/chat.png" width="260" alt="A question and its answer"> | **Kindle Deck**<br><img src="docs/images/deck.png" width="260" alt="Kindle Deck with the Tablet button"> |
 
 - **Books** shows the books in the home folder of KOReader, or in `documents` if you did not set one. The books that you read last are at the top.
-- **Posts** has two lists: "Đã lưu" is your X bookmarks, "Bảng tin" is your X home page. Tap the reload button in the top corner to get new posts. One list holds up to 30 posts, and two reloads of a list are at least 5 minutes apart. Pictures and videos do not show. You can read an opened post again without a network.
-- **Tóm tắt** (summarize) at the end of a post sends that post to the AI chat.
+- **Posts** has two lists: the left tab is your X bookmarks, the right tab is your X home page. Tap the reload button in the top corner to get new posts. One list holds up to 30 posts, and two reloads of a list are at least 5 minutes apart. Pictures and videos do not show. You can read an opened post again without a network.
+- **Summarize**, the button in the bottom left corner of a post, sends that post to the AI chat.
 - **Notes** saves when you close a note. The Vietnamese keyboard uses Telex typing.
 - **Tasks** groups your tasks into overdue, today, tomorrow and later. Tap the box to finish a task, tap the name to edit it, hold it to delete it. A finished task goes away the next day.
-- **Chat AI** keeps one conversation. The + button starts a new one. "Lưu ghi chú" copies the answer to your notes.
+- **Chat AI** keeps one conversation. The + button starts a new one. The right button below the answer copies it to your notes.
 - **Kindle Deck** opens [Kindle Deck](https://github.com/tungnguyentu/kindle-deck) if you installed that plugin.
 
 ### Go back to the home screen
 
 In every app, tap the house in the top left corner. On a book page the house is smaller and sits in the page margin, but the whole corner accepts the tap. In Kindle Deck, tap "Tablet".
 
-"Thoát" (exit) on the home screen opens the KOReader file list.
+To open the KOReader file list, tap the exit button to the left of the Wi-Fi icon on the home screen.
 
 ## Requirements
 
@@ -107,9 +107,9 @@ The script runs the plugin tests, copies the new version, and keeps the previous
 
 ## Troubleshooting
 
-- "Chưa kết nối được máy tính." (no connection to the PC): look at Wi-Fi and Tailscale on the Kindle, then run `systemctl --user status kindle-tablet` on the PC.
-- "Hãy mở Ardia trên máy tính": Ardia is not running.
-- "Không đọc được X…": open X in Ardia and make sure that you are signed in.
+- The Kindle reports no connection to the PC: look at Wi-Fi and Tailscale on the Kindle, then run `systemctl --user status kindle-tablet` on the PC.
+- The Kindle asks you to open Ardia: Ardia is not running on the PC.
+- The Kindle reports that it cannot read X: open X in Ardia and make sure that you are signed in.
 - The old version still shows after an update: quit KOReader fully and open it again.
 
 ## Development
