@@ -6,8 +6,8 @@ local Store = require("store")
 
 local Page = Kit.Page
 local TABS = {
-    { id = "saved", name = "Đã lưu" },
-    { id = "home", name = "Bảng tin" },
+    { id = "saved", name = "Đã lưu", x = 120 },
+    { id = "home", name = "Bảng tin", x = 232 },
 }
 
 local NewsView = Page:extend{ name = "kt_news" }
@@ -40,52 +40,66 @@ function NewsView:init()
     self:sync()
 end
 
+function NewsView:draw_empty()
+    local y0 = 139
+    self:add_text("0", 24, y0 + 62, 48, { font = Kit.FONT_PHUDU })
+    self:add_text("bài", 24, y0 + 92, 17)
+    self:add_text("Chưa có bài nào.", 120, y0 + 42, 25, { bold = true })
+    self:add_para_top("Bấm nút tải lại ở góc trên.", 120, y0 + 60, 21, 456, 33)
+end
+
 function NewsView:build()
     self:clear()
     self.page_item = nil
-    self:topbar("Đọc báo", {
+    self:topbar("Báo", {
         icon = "refresh",
         on_tap = function() self:refresh_feed() end,
     })
     for i, tab in ipairs(TABS) do
-        local x = 24 + (i - 1) * 188
         local active = self.feed == tab.id
-        self:add_box(x, 90, 176, 48, {
-            fill = active and "black" or nil,
-            radius = 8,
-            border = active and 0 or 2,
+        local item = self:add_text(tab.name, tab.x, 122, 24, {
+            bold = active, font = Kit.FONT_SERIF,
         })
-        self:add_text(tab.name, x + 88, 122, 19, {
-            bold = true, align = "center", color = active and "white" or nil,
-        })
+        if active then
+            local width = item.widget:getWidth() / self.sx
+            self:add_box(tab.x, 134, width, 5, { fill = "black" })
+        end
         local id = tab.id
-        self:tap(x, 90, 176, 48, {
+        local tap_w = math.max(56, math.floor(item.widget:getWidth() / self.sx + 20))
+        self:tap(tab.x - 10, 96, tap_w, 48, {
             on_tap = function() self:switch_feed(id) end,
         })
     end
     local data = self.feeds[self.feed] or { time = 0, posts = {} }
     local updated = update_label(data.time, os.time())
     if updated then
-        self:add_text(updated, 576, 122, 15, { align = "right" })
+        self:add_text(updated, 576, 122, 17, { align = "right" })
     end
+    self:add_line(24, 139, 576, { width = 1 })
 
     local posts = data.posts or {}
     if #posts == 0 then
         self.page, self.pages = 1, 1
-        self:add_text("Chưa có bài nào.", 300, 360, 22, { bold = true, align = "center" })
-        self:add_text("Bấm nút tải lại ở góc trên.", 300, 400, 19, { align = "center" })
+        self:draw_empty()
     else
         local list, page, pages = Store.paginate(posts, self.page, 4)
         self.page, self.pages = page, pages
         local now = os.time()
         for n, post in ipairs(list) do
-            local y = 154 + (n - 1) * 138
-            local title = Feed.row_title(post)
+            local y = 140 + (n - 1) * 146
+            local title = Feed.news_title(post)
             if title == "" then title = "Bài không có nội dung" end
-            self:add_para(title, 24, y + 36, 24, 552, 34, { bold = true, limit = 2 })
-            self:add_text(Feed.meta_line(post, now), 24, y + 112, 17)
-            self:add_line(24, y + 134, 576, { width = 1 })
-            self:tap(24, y, 552, 134, {
+            local age = Feed.age_parts(Feed.parse_time(post.time), now)
+            local number = age and age.number or "?"
+            local unit = age and age.unit or "không rõ"
+            self:add_text(number, 24, y + 56, 44, { font = Kit.FONT_PHUDU })
+            self:add_text(unit, 24, y + 84, 18)
+            self:add_para_top(title, 120, y + 18, 25, 456, 34, {
+                bold = true, limit = 2,
+            })
+            self:add_text(Feed.news_byline(post), 120, y + 118, 18)
+            self:add_line(24, y + 146, 576, { width = 1 })
+            self:tap(24, y, 552, 146, {
                 on_tap = function() self:open_post(post) end,
             })
         end
@@ -95,7 +109,7 @@ function NewsView:build()
     self:add_icon("next", 544, 744, 32)
     local label = self.busy[self.feed] and "Đang tải…"
         or string.format("Trang %d / %d", self.page, self.pages)
-    self.page_item = self:add_text(label, 300, 768, 19, { align = "center" })
+    self.page_item = self:add_text(label, 300, 768, 20, { align = "center" })
     self:tap(12, 736, 56, 56, { on_tap = function() self:turn(-1) end })
     self:tap(532, 736, 56, 56, { on_tap = function() self:turn(1) end })
 end

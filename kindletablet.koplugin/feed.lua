@@ -125,6 +125,31 @@ function Feed.age_text(ts, now)
     return string.format("%d ngày", math.floor(hours / 24))
 end
 
+-- Age split into the number and unit shown in the news margin.
+-- Older dates become months and years; a missing or invalid time gives nil.
+function Feed.age_parts(ts, now)
+    ts, now = tonumber(ts), tonumber(now)
+    if not ts or not now or ts <= 0 then return nil end
+    local diff = now - ts
+    if diff < 0 then diff = 0 end
+    local minutes = math.floor(diff / 60)
+    if minutes < 60 then
+        return { number = tostring(minutes), unit = "phút" }
+    end
+    local hours = math.floor(minutes / 60)
+    if hours < 24 then
+        return { number = tostring(hours), unit = "giờ" }
+    end
+    local days = math.floor(hours / 24)
+    if days < 30 then
+        return { number = tostring(days), unit = "ngày" }
+    end
+    if days < 365 then
+        return { number = tostring(math.floor(days / 30)), unit = "tháng" }
+    end
+    return { number = tostring(math.max(1, math.floor(days / 365))), unit = "năm" }
+end
+
 function Feed.author_of(post)
     if type(post) ~= "table" then return "" end
     local author = Feed.trim(Feed.sanitize_text(post.author))
@@ -144,6 +169,25 @@ function Feed.row_title(post)
     local article = Feed.clean_text(Feed.sanitize_text(post.article))
     if article ~= "" then return article end
     return Feed.clean_text(Feed.sanitize_text(post.text))
+end
+
+-- News list title: the article title, or the first paragraph of a short post.
+function Feed.news_title(post)
+    if type(post) ~= "table" then return "" end
+    local article = Feed.clean_text(Feed.sanitize_text(post.article))
+    if article ~= "" then return article end
+    local text = Feed.clean_text(Feed.sanitize_text(post.text))
+    local first = text:match("^[^\n]*") or ""
+    return Feed.trim(first)
+end
+
+-- The line under a news title: author, with ", bài dài" for a full article.
+function Feed.news_byline(post)
+    if type(post) ~= "table" then return "Bài viết" end
+    local author = Feed.author_of(post)
+    if author == "" then author = "Bài viết" end
+    if Feed.is_long(post) then return author .. ", bài dài" end
+    return author
 end
 
 function Feed.meta_line(post, now)
@@ -456,6 +500,25 @@ function Feed.chat_payload(messages)
     local ordered = {}
     for i = #out, 1, -1 do ordered[#ordered + 1] = out[i] end
     return ordered
+end
+
+-- Split a chat answer into paragraphs and numbered steps. Pure structure;
+-- ChatView wraps each block with the measured font width.
+function Feed.answer_blocks(text)
+    local out = {}
+    local clean = Feed.clean_text(Feed.sanitize_text(text))
+    for _, line in ipairs(Feed.split_lines(clean)) do
+        local trimmed = Feed.trim(line)
+        if trimmed ~= "" then
+            local number, rest = trimmed:match("^(%d+)[%.%)]%s*(.+)$")
+            if number and rest and rest ~= "" then
+                out[#out + 1] = { kind = "li", number = number, text = rest }
+            else
+                out[#out + 1] = { kind = "p", text = trimmed }
+            end
+        end
+    end
+    return out
 end
 
 function Feed.normalize_chat(raw)

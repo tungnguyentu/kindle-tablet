@@ -6,6 +6,7 @@ local Kit = require("kit")
 local Store = require("store")
 
 local Page = Kit.Page
+local CONTENT_HEIGHT = 616
 
 local TasksView = Page:extend{ name = "kt_tasks" }
 
@@ -21,76 +22,100 @@ function TasksView:today()
     return Store.date_string(os.time())
 end
 
+function TasksView:draw_empty(now)
+    local today = Store.date_string(now)
+    local margin = Store.date_margin(today, today)
+    self:add_line(24, 88, 576, { width = 3 })
+    self:add_text(margin.day, 24, 150, 48, { font = Kit.FONT_PHUDU })
+    self:add_text(margin.label, 24, 180, 17)
+    self:add_text("Chưa có việc nào.", 120, 130, 25, { bold = true })
+    self:add_para_top("Chạm dấu + ở góc trên để thêm việc đầu tiên.", 120, 148, 21, 440, 33)
+end
+
 function TasksView:build()
     self:clear()
     self.row_geo = {}
-    self:topbar("Việc cần làm", {
+    self:topbar("Việc", {
         icon = "plus",
         on_tap = function() self:add_task() end,
     })
+    local now = os.time()
     local today = self:today()
-    local pages = Store.task_pages(self.plugin.data.tasks, today, 8)
+    local pages = Store.task_date_pages(self.plugin.data.tasks, today, CONTENT_HEIGHT)
     if #pages == 0 then
         self.page, self.pages = 1, 1
-        self:add_text("Chưa có việc nào", 300, 400, 22, { align = "center" })
+        self:draw_empty(now)
         return
     end
     self.pages = #pages
     if self.page > self.pages then self.page = self.pages end
     if self.page < 1 then self.page = 1 end
 
-    local y = 92
-    local header_y = {}
-    for _, row in ipairs(pages[self.page]) do
-        if row.kind == "header" then
-            if y > 92 then y = y + 22 end
-            header_y[row.key] = y
-            self:add_box(24, y, 552, 44, { fill = "black" })
-            self:add_text(row.name, 40, y + 30, 21, { bold = true, color = "white" })
-            self:add_text(tostring(row.count), 560, y + 30, 21, { bold = true, color = "white", align = "right" })
-            y = y + 44
+    local y = 88
+    for _, piece in ipairs(pages[self.page]) do
+        local group = piece.group
+        local y0 = y
+        local height = piece.height
+        if group.overdue then
+            self:add_box(0, y0, 104, height, { fill = "black" })
+        end
+        self:add_line(24, y0, 576, { width = 3 })
+        local color = group.overdue and "white" or nil
+        if group.day and group.day ~= "" then
+            self:add_text(group.day, 24, y0 + 62, 48, {
+                font = Kit.FONT_PHUDU, color = color,
+            })
+            self:add_text(group.label, 24, y0 + 92, 17, { color = color })
         else
-            local task = row.task
-            local y0 = y
+            self:add_text("Không có", 24, y0 + 56, 17)
+            self:add_text("ngày", 24, y0 + 78, 17)
+        end
+        for k, task in ipairs(piece.tasks) do
+            local row_y = y0 + (k - 1) * 68
+            if k > 1 then
+                self:add_line(120, row_y, 576, { width = 1 })
+            end
             local done = task.done == true
-            self:add_box(28, y0 + 20, 34, 34, {
+            self:add_box(544, row_y + 18, 32, 32, {
                 fill = done and "black" or nil,
-                radius = 6,
+                radius = 4,
                 border = 2,
             })
             if done then
-                self:add_icon("check-white", 32, y0 + 24, 26)
+                self:add_icon("check-white", 546, row_y + 20, 28)
             end
-            local name_item = self:add_text(task.title, 84, y0 + 45, 23, {
+            local name_item = self:add_text(task.title, 120, row_y + 43, 24, {
                 bold = not done,
-                max_width = 390,
+                max_width = 330,
             })
             if done then
                 local name_width = name_item.widget:getWidth() / self.sx
-                self:add_line(84, y0 + 38, 84 + name_width, { width = 2 })
+                self:add_line(120, row_y + 36, 120 + name_width, { width = 2 })
             end
             if task.time then
-                self:add_text(task.time, 572, y0 + 45, 20, { align = "right" })
+                self:add_text(task.time, 526, row_y + 43, 20, { align = "right" })
             end
             local id = task.id
-            local group_key = row.group
-            self:tap(22, y0 + 14, 48, 48, {
+            self:tap(536, row_y + 10, 48, 48, {
                 on_tap = function() self:toggle(id) end,
             })
-            self:tap(76, y0, 436, 74, {
+            self:tap(112, row_y, 420, 68, {
                 on_tap = function() self:edit_task(id) end,
             })
-            self:tap(24, y0, 552, 74, {
+            self:tap(24, row_y, 552, 68, {
                 on_hold = function() self:confirm_delete(id) end,
             })
-            self:add_line(24, y0 + 74, 576, { width = 1 })
-            self.row_geo[id] = { y = y0, header_y = header_y[group_key] }
-            y = y0 + 74
+            self.row_geo[id] = { y = row_y, group_y = y0 }
         end
+        y = y0 + height
     end
-    if self.pages > 1 then
-        self:add_text(string.format("Trang %d / %d", self.page, self.pages), 300, 770, 17, { align = "center" })
-    end
+    self:add_line(24, y, 576, { width = 1 })
+
+    self:add_icon("previous", 24, 744, 32)
+    self:add_icon("next", 544, 744, 32)
+    self:add_text(string.format("Trang %d / %d", self.page, self.pages), 300, 768, 20, { align = "center" })
+    self:tap(12, 736, 56, 56, { on_tap = function() self:turn(-1) end })
+    self:tap(532, 736, 56, 56, { on_tap = function() self:turn(1) end })
 end
 
 function TasksView:toggle(id)
@@ -99,12 +124,9 @@ function TasksView:toggle(id)
     if not task or not geo then return end
     Store.set_task_done(self.plugin.data, id, not task.done, self:today())
     self.plugin:save()
-    -- Order does not depend on done, so only this row and its group count change.
+    -- Order does not change when done flips, so only this row changes.
     self:build()
-    local region = Kit.union(
-        self:region(24, geo.y, 552, 76),
-        self:region(24, geo.header_y, 552, 44))
-    self:refresh(region)
+    self:refresh(self:region(112, geo.y, 464, 68))
 end
 
 function TasksView:edit_task(id)
@@ -238,10 +260,12 @@ function TasksView:finish_add(title, due, time)
     if not task then return end
     self.plugin:save()
     -- Show the page that holds the new task.
-    local pages = Store.task_pages(self.plugin.data.tasks, self:today(), 8)
-    for index, rows in ipairs(pages) do
-        for _, row in ipairs(rows) do
-            if row.task == task then self.page = index end
+    local pages = Store.task_date_pages(self.plugin.data.tasks, self:today(), CONTENT_HEIGHT)
+    for index, pieces in ipairs(pages) do
+        for _, piece in ipairs(pieces) do
+            for _, item in ipairs(piece.tasks) do
+                if item == task then self.page = index end
+            end
         end
     end
     self:build()

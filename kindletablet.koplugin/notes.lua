@@ -14,6 +14,16 @@ function NotesView:init()
     self:build()
 end
 
+function NotesView:draw_empty(now)
+    local today = Store.date_string(now)
+    local margin = Store.date_margin(today, today)
+    self:add_line(24, 88, 576, { width = 3 })
+    self:add_text(margin.day, 24, 150, 48, { font = Kit.FONT_PHUDU })
+    self:add_text(margin.label, 24, 180, 17)
+    self:add_text("Chưa có ghi chú nào.", 120, 130, 25, { bold = true })
+    self:add_para_top("Chạm dấu + ở góc trên để viết ghi chú đầu tiên.", 120, 148, 21, 440, 33)
+end
+
 function NotesView:build()
     self:clear()
     self:topbar("Ghi chú", {
@@ -21,31 +31,44 @@ function NotesView:build()
         on_tap = function() self:new_note() end,
     })
     local notes = Store.sort_notes(self.plugin.data.notes)
-    local list, page, pages = Store.paginate(notes, self.page, 4)
-    self.page, self.pages = page, pages
     if #notes == 0 then
-        self:add_text("Chưa có ghi chú nào", 300, 400, 22, { align = "center" })
+        self.page, self.pages = 1, 1
+        self:draw_empty(os.time())
         return
     end
     local now = os.time()
-    for n, note in ipairs(list) do
-        local y = 92 + (n - 1) * 166
-        self:add_box(24, y, 552, 152, { radius = 12, border = 2 })
+    local rows, page, pages = Store.note_page_rows(notes, self.page, 4, now)
+    self.page, self.pages = page, pages
+    local y = 88
+    for _, row in ipairs(rows) do
+        if row.show_date then
+            self:add_line(24, y, 576, { width = 3 })
+            self:add_text(row.date.day, 24, y + 62, 48, { font = Kit.FONT_PHUDU })
+            self:add_text(row.date.label, 24, y + 92, 17)
+        else
+            self:add_line(120, y, 576, { width = 1 })
+        end
+        local note = row.note
+        self:add_text(Store.note_title(note.text), 120, y + 42, 25, {
+            bold = true, max_width = 456,
+        })
+        local preview = Store.note_preview(note.text)
+        if preview ~= "" then
+            self:add_para_top(preview, 120, y + 60, 20, 456, 31, { limit = 2 })
+        end
         local id = note.id
-        self:tap(24, y, 552, 152, {
+        self:tap(24, y, 552, 156, {
             on_tap = function() self:open_note(id) end,
             on_hold = function() self:confirm_delete(id) end,
         })
-        self:add_text(Store.note_title(note.text), 44, y + 40, 24, { bold = true, max_width = 400 })
-        self:add_text(Store.date_label(note.updated, now), 556, y + 38, 16, { align = "right" })
-        local preview = Store.note_preview(note.text)
-        if preview ~= "" then
-            self:add_para(preview, 44, y + 78, 19, 512, 30, { limit = 2 })
-        end
+        y = y + 156
     end
-    if pages > 1 then
-        self:add_text(string.format("Trang %d / %d", page, pages), 300, 782, 17, { align = "center" })
-    end
+
+    self:add_icon("previous", 24, 744, 32)
+    self:add_icon("next", 544, 744, 32)
+    self:add_text(string.format("Trang %d / %d", self.page, self.pages), 300, 768, 20, { align = "center" })
+    self:tap(12, 736, 56, 56, { on_tap = function() self:turn(-1) end })
+    self:tap(532, 736, 56, 56, { on_tap = function() self:turn(1) end })
 end
 
 function NotesView:new_note()

@@ -6,7 +6,8 @@ local Store = require("store")
 local UIManager = require("ui/uimanager")
 
 local Page = Kit.Page
-local SERIF = "NotoSerif-Regular.ttf"
+local SERIF = Kit.FONT_SERIF
+local ANSWER_BOTTOM = 624
 
 local ChatView = Page:extend{ name = "kt_chat" }
 
@@ -57,56 +58,74 @@ end
 
 local function build_answer_lines(view, text)
     local out = {}
-    local max_w = view:SW(552)
-    local measure = function(s) return Kit.measure(s, 22, false, SERIF) end
-    local first_para = true
-    for _, para in ipairs(Feed.split_lines(text)) do
-        local clean = Feed.trim(para)
-        if clean ~= "" then
-            local wrapped = Feed.wrap_text(clean, max_w, measure)
-            for i, line in ipairs(wrapped) do
-                out[#out + 1] = {
-                    text = line, height = 35,
-                    gap_before = (first_para and i == 1) and 0 or (i == 1 and 12 or 0),
-                }
-            end
-            first_para = false
+    local measure = function(s) return Kit.measure(s, 24, false, SERIF) end
+    local blocks = Feed.answer_blocks(text)
+    local prev_kind = nil
+    for _, block in ipairs(blocks) do
+        local kind = block.kind
+        local x = kind == "li" and 64 or 24
+        local width = kind == "li" and 512 or 552
+        local first_gap
+        if #out == 0 then
+            first_gap = 0
+        elseif kind == "li" and prev_kind == "li" then
+            first_gap = 5
+        elseif kind == "li" then
+            first_gap = 10
+        elseif prev_kind == "li" then
+            first_gap = 8
+        else
+            first_gap = 14
         end
+        local wrapped = Feed.wrap_text(block.text, view:SW(width), measure)
+        for i, line in ipairs(wrapped) do
+            out[#out + 1] = {
+                text = line,
+                x = x,
+                size = 24,
+                height = 37,
+                gap_before = (i == 1) and first_gap or 0,
+                number = (kind == "li" and i == 1) and block.number or nil,
+            }
+        end
+        prev_kind = kind
     end
     return out
 end
 
 function ChatView:draw_question(display)
-    local max_text_w = self:SW(400)
-    local measure = function(s) return Kit.measure(s, 20, false, nil) end
-    local wrapped = Feed.wrap_text(display, max_text_w, measure)
+    local max_w = self:SW(552)
+    local measure = function(s) return Kit.measure(s, 28, true, SERIF) end
+    local wrapped = Feed.wrap_text(display, max_w, measure)
     if #wrapped == 0 then wrapped = { "" } end
-    if #wrapped > 2 then
+    if #wrapped > 3 then
         wrapped = {
             wrapped[1],
-            Feed.truncate_to_width(wrapped[2] .. "…", max_text_w, measure),
+            wrapped[2],
+            Feed.truncate_to_width(wrapped[3] .. "…", max_w, measure),
         }
     end
-    local widest = 0
-    for _, line in ipairs(wrapped) do
-        local w = Kit.measure(line, 20, false, nil) / self.sx
-        if w > widest then widest = w end
-    end
-    local box_w = math.min(440, math.max(80, math.ceil(widest) + 40))
-    local box_h = 20 + #wrapped * 32
-    local box_x = 576 - box_w
-    local box_y = 92
-    self:add_box(box_x, box_y, box_w, box_h, { fill = "black", radius = 14 })
+    local top = 100
+    local step = 40
     for i, line in ipairs(wrapped) do
-        self:add_text(line, box_x + 20, box_y + 34 + (i - 1) * 32, 20, { color = "white" })
+        local baseline = Kit.top_baseline(top + (i - 1) * step, 28, step, SERIF)
+        self:add_text(line, 24, baseline, 28, { bold = true, font = SERIF })
     end
-    return box_y + box_h
+    return top + #wrapped * step + 16
+end
+
+function ChatView:draw_empty(now)
+    local y0 = 88
+    self:add_text("0", 24, y0 + 62, 48, { font = Kit.FONT_PHUDU })
+    self:add_text("câu", 24, y0 + 92, 17)
+    self:add_text("Hỏi bất cứ điều gì.", 120, y0 + 42, 25, { bold = true })
+    self:add_para_top("Chạm thanh bên dưới để hỏi câu đầu tiên.", 120, y0 + 60, 21, 456, 33)
 end
 
 function ChatView:draw_retry()
-    local x, y, w, h = 212, 640, 176, 50
-    self:add_box(x, y, w, h, { radius = 25, border = 2 })
-    self:add_text("Thử lại", x + w / 2, y + 33, 18, { bold = true, align = "center" })
+    local x, y, w, h = 212, 632, 176, 52
+    self:add_box(x, y, w, h, { border = 2 })
+    self:add_text("Thử lại", x + w / 2, 665, 20, { bold = true, align = "center" })
     self:tap(x, y, w, h, { on_tap = function() self:retry() end })
 end
 
@@ -118,22 +137,23 @@ function ChatView:draw_answer_buttons()
     }
     for i, def in ipairs(defs) do
         local x = 24 + (i - 1) * 188
-        self:add_box(x, 640, 176, 50, { radius = 25, border = 2 })
-        self:add_text(def.name, x + 88, 673, 18, { bold = true, align = "center" })
-        self:tap(x, 640, 176, 50, { on_tap = def.cb })
+        self:add_box(x, 632, 176, 52, { border = 2 })
+        self:add_text(def.name, x + 88, 665, 20, { bold = true, align = "center" })
+        self:tap(x, 632, 176, 52, { on_tap = def.cb })
     end
 end
 
 function ChatView:build()
     self:clear()
-    self:topbar("Chat AI", {
+    self:topbar("Hỏi AI", {
         icon = "plus",
         on_tap = function() self:new_conversation() end,
     })
+    self:add_line(24, 88, 576, { width = 3 })
     local messages = self.messages
     local last = messages[#messages]
     if not last then
-        self:add_text("Hỏi bất cứ điều gì.", 300, 330, 20, { align = "center" })
+        self:draw_empty(os.time())
     else
         local user_index = nil
         for i = #messages, 1, -1 do
@@ -142,18 +162,17 @@ function ChatView:build()
         if user_index then
             local user = messages[user_index]
             local display = user.display and user.display ~= "" and user.display or user.text
-            local box_bottom = self:draw_question(display)
-            local answer_top = box_bottom + 22
+            local answer_top = self:draw_question(display)
             local answer = last.role == "assistant" and last or nil
             if self.waiting then
-                self:add_text("Đang trả lời…", 24, answer_top + 22, 22, { font = SERIF })
+                self:add_text("Đang trả lời…", 24, answer_top + 28, 24, { font = SERIF })
             elseif answer then
                 if self.answer_key ~= answer then
                     self.answer_key = answer
                     self.page = 1
                 end
                 local lines = build_answer_lines(self, answer.text)
-                self.pages = Feed.paginate_lines(lines, 630 - answer_top)
+                self.pages = Feed.paginate_lines(lines, math.max(1, ANSWER_BOTTOM - answer_top))
                 if self.page < 1 then self.page = 1 end
                 if self.page > #self.pages then self.page = #self.pages end
                 if self.page < 1 then self.page = 1 end
@@ -162,31 +181,37 @@ function ChatView:build()
                 for i, line in ipairs(page_lines) do
                     local gap = i == 1 and 0 or (line.gap_before or 0)
                     local top = cursor + gap
-                    self:add_text(line.text, 24, top + 22, 22, { font = SERIF })
-                    cursor = top + 35
+                    local baseline = Kit.top_baseline(top, 24, 37, SERIF)
+                    if line.number then
+                        self:add_text(line.number, 24, top + 27, 28, {
+                            font = Kit.FONT_PHUDU,
+                        })
+                    end
+                    self:add_text(line.text, line.x, baseline, 24, { font = SERIF })
+                    cursor = top + 37
                 end
-                self:tap(24, answer_top, 184, 630 - answer_top, {
+                self:tap(24, answer_top, 184, math.max(48, ANSWER_BOTTOM - answer_top), {
                     on_tap = function() self:turn(-1) end,
                 })
-                self:tap(392, answer_top, 184, 630 - answer_top, {
+                self:tap(392, answer_top, 184, math.max(48, ANSWER_BOTTOM - answer_top), {
                     on_tap = function() self:turn(1) end,
                 })
                 self:draw_answer_buttons()
             else
                 if user.error and user.error ~= "" then
-                    self:add_para(user.error, 24, answer_top + 22, 20, 552, 30, { limit = 5 })
+                    self:add_para_top(user.error, 24, answer_top, 22, 552, 34, {
+                        font = SERIF, limit = 5,
+                    })
                 end
                 self:draw_retry()
             end
         end
     end
 
-    self:add_box(24, 714, 480, 62, { radius = 10, border = 2 })
-    self:add_text("Hỏi tiếp…", 44, 753, 21)
-    self:add_box(514, 714, 62, 62, { fill = "black", radius = 10 })
-    self:add_icon("send-white", 530, 730, 30)
-    self:tap(24, 714, 480, 62, { on_tap = function() self:ask_input() end })
-    self:tap(514, 714, 62, 62, { on_tap = function() self:ask_input() end })
+    self:add_box(0, 704, 600, 96, { fill = "black" })
+    self:add_text("Hỏi tiếp…", 24, 760, 24, { font = SERIF, color = "white" })
+    self:add_icon("send-white", 536, 732, 40)
+    self:tap(0, 704, 600, 96, { on_tap = function() self:ask_input() end })
 end
 
 function ChatView:ask_input()

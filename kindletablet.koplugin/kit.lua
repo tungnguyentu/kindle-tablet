@@ -5,9 +5,11 @@ local Blitbuffer = require("ffi/blitbuffer")
 local ConfirmBox = require("ui/widget/confirmbox")
 local Device = require("device")
 local Font = require("ui/font")
+local FontList = require("fontlist")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local ImageWidget = require("ui/widget/imagewidget")
+local lfs = require("libs/libkoreader-lfs")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local InputDialog = require("ui/widget/inputdialog")
@@ -22,16 +24,125 @@ local BASE_W, BASE_H = 600, 800
 
 local Kit = {}
 
+Kit.FONT_SERIF = "NotoSerif-Regular.ttf"
+Kit.FONT_PHUDU = "phudu"
+
+local SERIF_ASC, SERIF_DESC = 1.069, 0.293
+local PHUDU_ASC, PHUDU_DESC = 1.025, 0.2
+
 local function colour(name)
     if name == "white" then return WHITE end
     return BLACK
 end
 
+-- Keep the canvas 600x800 on every screen density, while Font:getFace scales
+-- its size by Screen:scaleBySize (DPI). This is the only font-size adjustment.
+local function canvas_scale()
+    local w, h = Screen:getWidth(), Screen:getHeight()
+    return ((w / BASE_W) + (h / BASE_H)) / 2
+end
+
+local function font_scale()
+    local sample = Screen:scaleBySize(100)
+    if type(sample) == "number" and sample > 0 then return sample / 100 end
+    return 1
+end
+
+function Kit.font_size(size)
+    local s = tonumber(size) or 20
+    local scale = font_scale()
+    if scale > 0 then s = s * canvas_scale() / scale end
+    if s < 1 then s = 1 end
+    return math.floor(s + 0.5)
+end
+
+local function normalize_abs(path)
+    if type(path) ~= "string" or path == "" then return nil end
+    path = path:gsub("/+", "/")
+    if path:sub(1, 1) ~= "/" then
+        local cwd = lfs and lfs.currentdir and lfs.currentdir() or nil
+        if not cwd then return nil end
+        path = cwd .. "/" .. path
+    end
+    local parts = {}
+    for part in path:gmatch("[^/]+") do
+        if part == ".." then
+            if #parts > 0 then table.remove(parts) end
+        elseif part ~= "." then
+            parts[#parts + 1] = part
+        end
+    end
+    return "/" .. table.concat(parts, "/")
+end
+
+-- Font:getFace joins a name to FontList.fontdir (./fonts), so the Phudu path
+-- has to be relative to that folder. It lives in this plugin under fonts/.
+local function relative_to_font_dir(target)
+    local cwd = lfs and lfs.currentdir and lfs.currentdir() or nil
+    local fontdir = FontList and (FontList.fontdir or FontList.font_dir) or "./fonts"
+    local base = cwd and normalize_abs(cwd .. "/" .. fontdir)
+    local abs = normalize_abs(target)
+    if not base or not abs then return nil end
+    local bp, tp = {}, {}
+    for part in base:gmatch("[^/]+") do bp[#bp + 1] = part end
+    for part in abs:gmatch("[^/]+") do tp[#tp + 1] = part end
+    local i = 1
+    while i <= #bp and i <= #tp and bp[i] == tp[i] do i = i + 1 end
+    local out = {}
+    for _ = i, #bp do out[#out + 1] = ".." end
+    for j = i, #tp do out[#out + 1] = tp[j] end
+    if #out == 0 then return nil end
+    return table.concat(out, "/")
+end
+
+local source = debug.getinfo(1, "S").source or ""
+local plugin_dir = source:match("^@(.+)/[^/]+$") or "."
+plugin_dir = plugin_dir:gsub("/+$", "")
+local phudu_name = relative_to_font_dir(plugin_dir .. "/fonts/Phudu-ExtraBold.ttf")
+    or "../plugins/kindletablet.koplugin/fonts/Phudu-ExtraBold.ttf"
+local phudu_state = nil -- nil unknown, true loaded, false fall back
+
+local function phudu_available()
+    if phudu_state ~= nil then return phudu_state end
+    local fontdir = FontList and (FontList.fontdir or FontList.font_dir) or "./fonts"
+    local file = io.open(fontdir .. "/" .. phudu_name, "rb")
+    if not file then
+        phudu_state = false
+        return false
+    end
+    file:close()
+    local ok, face = pcall(function()
+        return Font:getFace(phudu_name, 20)
+    end)
+    phudu_state = ok and face ~= nil
+    return phudu_state
+end
+
+-- The face for a canvas font request. Phudu falls back to NotoSans Bold when
+-- its file is missing; other unknown names fall back to Noto Sans.
+function Kit.font_face(font, size, bold)
+    local px = Kit.font_size(size)
+    local is_phudu = font == Kit.FONT_PHUDU or font == "phudu"
+    if is_phudu then
+        if phudu_available() then
+            local face = Font:getFace(phudu_name, px)
+            if face then return face end
+        end
+        return Font:getFace("NotoSans-Bold.ttf", px)
+    end
+    local name = font
+    if not name or name == "" then name = Kit.FONT_SERIF end
+    local face = Font:getFace(name, px)
+    if face then return face end
+    if bold then return Font:getFace("NotoSans-Bold.ttf", px) end
+    return Font:getFace("NotoSans-Regular.ttf", px)
+end
+
 local function measure(text, size, bold, font)
     local widget = TextWidget:new{
         text = text,
-        face = Font:getFace(font or "cfont", size),
-        bold = bold,
+        face = Kit.font_face(font, size, bold),
+        bold = bold or false,
         padding = 0,
     }
     local width = widget:getWidth()
@@ -39,6 +150,16 @@ local function measure(text, size, bold, font)
     return width
 end
 Kit.measure = measure
+
+-- Baseline of a CSS-like line box whose top is at top and whose line height
+-- is line_height. Design baselines in build.py follow the same font metrics.
+function Kit.top_baseline(top, size, line_height, font)
+    local asc, desc = SERIF_ASC, SERIF_DESC
+    if font == Kit.FONT_PHUDU or font == "phudu" then
+        asc, desc = PHUDU_ASC, PHUDU_DESC
+    end
+    return top + (line_height - size * (asc + desc)) / 2 + size * asc
+end
 
 -- Invisible child that turns a tap or hold inside its rectangle into a call.
 local TapZone = InputContainer:extend{}
@@ -126,10 +247,12 @@ end
 -- Text drawn with its baseline at y; align is left, center or right.
 function Page:add_text(text, x, y, size, opts)
     opts = opts or {}
+    local is_phudu = opts.font == Kit.FONT_PHUDU or opts.font == "phudu"
+    local bold = (not is_phudu) and (opts.bold or false)
     local widget = TextWidget:new{
         text = text,
-        face = Font:getFace(opts.font or "cfont", size),
-        bold = opts.bold or false,
+        face = Kit.font_face(opts.font, size, bold),
+        bold = bold,
         padding = 0,
         fgcolor = colour(opts.color),
         max_width = opts.max_width and self:SW(opts.max_width) or nil,
@@ -141,6 +264,22 @@ function Page:add_text(text, x, y, size, opts)
     self.items[#self.items + 1] = item
     self:layout_text(item)
     return item
+end
+
+-- A Phudu number followed by a small bold serif % on the same baseline.
+function Page:add_percent(number, x, y, size, opts)
+    opts = opts or {}
+    local number_item = self:add_text(tostring(number), x, y, size, {
+        font = Kit.FONT_PHUDU, color = opts.color,
+    })
+    local number_w = number_item.widget:getWidth() / self.sx
+    local pct_size = math.max(1, math.floor(size * 0.55 + 0.5))
+    local pct_x = x + number_w + size * 0.08
+    local pct_item = self:add_text("%", pct_x, y, pct_size, {
+        font = Kit.FONT_SERIF, bold = true, color = opts.color,
+    })
+    local end_x = pct_x + pct_item.widget:getWidth() / self.sx
+    return number_item, pct_item, end_x
 end
 
 function Page:set_text(item, text)
@@ -208,9 +347,19 @@ function Page:add_para(text, x, y, size, width, step, opts)
     return baseline
 end
 
-function Page:add_icon(name, x, y, size)
+-- Paragraph from the top of a line box rather than from its first baseline.
+function Page:add_para_top(text, x, top, size, width, step, opts)
+    opts = opts or {}
+    local baseline = Kit.top_baseline(top, size, step, opts.font)
+    return self:add_para(text, x, baseline, size, width, step, opts)
+end
+
+function Page:add_icon(name, x, y, size, opts)
+    opts = opts or {}
+    local file_name = name
+    if opts.white and not name:match("%-white$") then file_name = name .. "-white" end
     local widget = ImageWidget:new{
-        file = self.plugin.path .. "/icons/" .. name .. ".svg",
+        file = self.plugin.path .. "/icons/" .. file_name .. ".svg",
         width = self:SW(size),
         height = self:SW(size),
         alpha = true,
@@ -240,7 +389,7 @@ function Page:add_line(x1, y, x2, opts)
     local width = self:S(opts.width or 2)
     local item = {
         kind = "line",
-        x = self:X(x1), y = self:Y(y) - math.floor(width / 2),
+        x = self:X(x1), y = self:Y(y),
         w = self:X(x2) - self:X(x1), h = width,
         color = colour(opts.color),
     }
@@ -248,18 +397,33 @@ function Page:add_line(x1, y, x2, opts)
     return item
 end
 
--- Tap or hold zone in logical coordinates; never smaller than 44x44 pixels.
+-- Draw a short text run one character at a time with extra advance (which may
+-- be negative). Used for the large calendar day number's tight letter spacing.
+function Page:add_spaced_text(text, x, y, size, spacing, opts)
+    opts = opts or {}
+    local cursor = x
+    local items = {}
+    for i = 1, #text do
+        local ch = text:sub(i, i)
+        local item = self:add_text(ch, cursor, y, size, opts)
+        items[#items + 1] = item
+        cursor = cursor + item.widget:getWidth() / self.sx + (spacing or 0)
+    end
+    return items
+end
+
+-- Tap or hold zone in logical coordinates; never smaller than 48x48 pixels.
 function Page:tap(x, y, w, h, opts)
     opts = opts or {}
     local px, py = self:X(x), self:Y(y)
     local pw, ph = self:X(x + w) - px, self:Y(y + h) - py
-    if pw < 44 then
-        px = px - math.floor((44 - pw) / 2)
-        pw = 44
+    if pw < 48 then
+        px = px - math.floor((48 - pw) / 2)
+        pw = 48
     end
-    if ph < 44 then
-        py = py - math.floor((44 - ph) / 2)
-        ph = 44
+    if ph < 48 then
+        py = py - math.floor((48 - ph) / 2)
+        ph = 48
     end
     local zone = TapZone:new{
         x = px, y = py, w = pw, h = ph,
@@ -269,18 +433,18 @@ function Page:tap(x, y, w, h, opts)
     return zone
 end
 
--- The bar shared by the apps: back to home, title, one action, a line under it.
+-- The bar shared by the apps: back to home, Phudu screen title, one action.
+-- Screens that need a rule draw their own line below it.
 function Page:topbar(title, action)
-    self:add_icon("home", 24, 20, 32)
+    self:add_icon("home", 24, 24, 32)
     self:tap(12, 8, 56, 56, {
         on_tap = function() self.plugin:showHome() end,
     })
-    self:add_text(title, 76, 46, 25, { bold = true, max_width = 420 })
+    self:add_text(title, 120, 53, 34, { font = Kit.FONT_PHUDU, max_width = 400 })
     if action then
-        self:add_icon(action.icon, 544, 20, 32)
+        self:add_icon(action.icon, 544, 24, 32)
         self:tap(528, 8, 64, 56, { on_tap = action.on_tap })
     end
-    self:add_line(0, 72, 600, { width = 2 })
 end
 
 function Page:clear()

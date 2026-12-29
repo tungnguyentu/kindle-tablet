@@ -10,6 +10,9 @@ A KOReader plugin gives a jailbroken Kindle a home screen with small apps. A Pyt
 | `kindletablet.koplugin/kit.lua` | `Page`, the base of every screen: text, icons, boxes, tap areas, top bar |
 | `kindletablet.koplugin/home.lua`, `books.lua`, `news.lua`, `post.lua`, `notes.lua`, `editor.lua`, `tasks.lua`, `chat.lua` | One screen each |
 | `kindletablet.koplugin/store.lua` | Notes, tasks, dates and book order as plain logic, and the data file |
+| `kindletablet.koplugin/library.lua` | Book folder, reading history and the last book |
+| `kindletablet.koplugin/lunar.lua` | Vietnamese lunar calendar as plain logic |
+| `kindletablet.koplugin/fonts/` | Phudu, for numbers and short titles only, because it has capitals only |
 | `kindletablet.koplugin/feed.lua` | Posts, text layout and chat payload as plain logic |
 | `kindletablet.koplugin/offline.lua` | Saved posts and the saved conversation on the Kindle |
 | `kindletablet.koplugin/powerkey.lua` | Ignores the power button while KOReader is open |
@@ -49,7 +52,7 @@ If a screen looks different, update its picture in `docs/images/`. Use only inve
 - The service binds only to a loopback, private or Tailscale address.
 - Slow work runs in a thread on the PC. The Kindle gets `busy` and asks again, so one request never blocks the screen for long.
 - Books, notes, tasks and saved posts must work without the PC.
-- `store.lua` and `feed.lua` load no KOReader modules, so the tests run with plain `luajit`.
+- `store.lua`, `lunar.lua` and `feed.lua` load no KOReader modules, so the tests run with plain `luajit`.
 - Never overwrite a data file that did not load. `Store.load` keeps a copy with the ending `.bad`.
 - Every full repaint flashes the e-ink screen. Repaint only what changed.
 - Coordinates are for 600x800, and `kit.lua` scales them. Keep the screen clean, with no hint texts for gestures. Those go in the README.

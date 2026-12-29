@@ -5,10 +5,10 @@ local Kit = require("kit")
 local UIManager = require("ui/uimanager")
 
 local Page = Kit.Page
-local SERIF = "NotoSerif-Regular.ttf"
+local SERIF = Kit.FONT_SERIF
 local MONO = "DroidSansMono.ttf"
-local CONTENT_TOP = 92
-local CONTENT_HEIGHT = 636
+local CONTENT_TOP = 84
+local CONTENT_HEIGHT = 624
 
 local PostView = Page:extend{ name = "kt_post" }
 
@@ -82,18 +82,29 @@ end
 function PostView:layout()
     local out = {}
     local sx = self.sx
-    local size_by_kind = {
-        title = { size = 30, bold = true, font = nil, step = 42, gap = 0, x = 24, width = 552 },
-        h = { size = 25, bold = true, font = nil, step = 35, gap = 16, x = 24, width = 552 },
-        p = { size = 22, bold = false, font = SERIF, step = 35, gap = 12, x = 24, width = 552 },
-        li = { size = 22, bold = false, font = SERIF, step = 35, gap = 4, x = 24, width = 552 },
-        quote = { size = 22, bold = false, font = SERIF, step = 35, gap = 10, x = 48, width = 528 },
-        code = { size = 17, bold = false, font = MONO, step = 25, gap = 10, x = 32, width = 536 },
-        note = { size = 17, bold = false, font = nil, step = 26, gap = 8, x = 24, width = 552 },
+    local styles = {
+        title = { size = 36, bold = true, font = SERIF, step = 48, x = 24, width = 552 },
+        h = { size = 27, bold = true, font = SERIF, step = 38, x = 24, width = 552 },
+        p = { size = 25, bold = false, font = SERIF, step = 40, x = 24, width = 552 },
+        li = { size = 25, bold = false, font = SERIF, step = 40, x = 24, width = 552 },
+        quote = { size = 25, bold = false, font = SERIF, step = 40, x = 48, width = 528 },
+        code = { size = 17, bold = false, font = MONO, step = 25, x = 32, width = 536 },
+        note = { size = 17, bold = false, font = SERIF, step = 26, x = 24, width = 552 },
     }
+    local prev_kind = nil
+    local function gap_before(kind)
+        if not prev_kind then return 0 end
+        if prev_kind == "title" then return 24 end
+        if prev_kind == "h" then return 8 end
+        if kind == "h" then return prev_kind == "p" and 6 or 10 end
+        if kind == "li" then return prev_kind == "li" and 2 or 6 end
+        if prev_kind == "li" then return 10 end
+        return 10
+    end
     for _, block in ipairs(self.blocks) do
         local kind = block.kind
-        local style = size_by_kind[kind] or size_by_kind.p
+        local style = styles[kind] or styles.p
+        local gap = gap_before(kind)
         if kind == "li" then
             local bullet = "• "
             local bullet_w = Kit.measure(bullet, style.size, style.bold, style.font)
@@ -107,7 +118,7 @@ function PostView:layout()
                     text = i == 1 and (bullet .. line) or line,
                     x = i == 1 and style.x or (style.x + indent),
                     size = style.size, bold = style.bold, font = style.font,
-                    height = style.step, gap_before = i == 1 and style.gap or 0,
+                    height = style.step, gap_before = i == 1 and gap or 0,
                 }
             end
         elseif kind == "code" then
@@ -120,7 +131,7 @@ function PostView:layout()
                 for _, line in ipairs(chunks) do
                     out[#out + 1] = {
                         text = line, x = style.x, size = style.size, bold = style.bold, font = style.font,
-                        height = style.step, gap_before = first and style.gap or 0,
+                        height = style.step, gap_before = first and gap or 0,
                     }
                     first = false
                 end
@@ -130,10 +141,11 @@ function PostView:layout()
             add_wrapped(out, block.text, {
                 x = style.x, max_w = self:SW(style.width), size = style.size,
                 bold = style.bold, font = style.font, step = style.step,
-                gap_before = style.gap, quote = kind == "quote",
+                gap_before = gap, quote = kind == "quote",
             })
             for i = first, #out do out[i].keep = kind == "h" or kind == "title" end
         end
+        prev_kind = kind
     end
     return Feed.paginate_lines(out, CONTENT_HEIGHT)
 end
@@ -142,28 +154,34 @@ function PostView:build()
     self:clear()
     local author = Feed.author_of(self.full or self.post)
     if author == "" then author = "Bài viết" end
-    self:topbar(author, {
-        icon = "back",
+    self:add_icon("home", 24, 24, 32)
+    self:tap(12, 8, 56, 56, {
+        on_tap = function() self.plugin:showHome() end,
+    })
+    self:add_text(author, 120, 48, 22, { bold = true, max_width = 400 })
+    self:add_icon("back", 544, 24, 32)
+    self:tap(528, 8, 64, 56, {
         on_tap = function() self:back() end,
     })
     if self.loading then
         self:add_text("Đang tải…", 300, 400, 22, { align = "center" })
     elseif self.error then
-        self:add_para(self.error, 24, 140, 20, 552, 32, { font = nil })
+        self:add_para_top(self.error, 24, 140, 21, 552, 32)
     elseif #self.pages > 0 then
         self:render_page()
     else
         self:add_text("Bài không có nội dung.", 300, 400, 22, { align = "center" })
     end
-    self:add_line(24, 736, 576, { width = 1 })
-    self:add_icon("sparkles", 24, 752, 28)
-    self:add_text("Tóm tắt", 62, 774, 19, { bold = true })
-    self:tap(12, 744, 176, 56, { on_tap = function() self:summarize() end })
+
+    self:add_box(0, 728, 600, 72, { fill = "black" })
+    self:add_icon("sparkles", 24, 748, 32, { white = true })
+    self:add_text("Tóm tắt", 68, 772, 22, { bold = true, color = "white" })
+    self:tap(0, 728, 300, 72, { on_tap = function() self:summarize() end })
     if #self.pages > 0 then
-        self:add_text(string.format("%d / %d", self.page, #self.pages), 576, 774, 19,
-            { bold = true, align = "right" })
-        self:tap(24, 80, 184, 652, { on_tap = function() self:turn(-1) end })
-        self:tap(392, 80, 184, 652, { on_tap = function() self:turn(1) end })
+        self:add_text(string.format("%d / %d", self.page, #self.pages), 576, 772, 22,
+            { bold = true, color = "white", align = "right" })
+        self:tap(24, 84, 184, 640, { on_tap = function() self:turn(-1) end })
+        self:tap(392, 84, 184, 640, { on_tap = function() self:turn(1) end })
     end
 end
 
@@ -180,7 +198,7 @@ function PostView:render_page()
     for i, line in ipairs(lines) do
         local gap = i == 1 and 0 or (line.gap_before or 0)
         local top = cursor + gap
-        local baseline = top + line.size
+        local baseline = Kit.top_baseline(top, line.size, line.height, line.font)
         self:add_text(line.text, line.x, baseline, line.size, {
             bold = line.bold, font = line.font,
         })

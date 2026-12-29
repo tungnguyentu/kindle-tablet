@@ -3,6 +3,14 @@
 -- No KOReader modules here, so test_store.lua runs with plain luajit.
 local Store = {}
 
+local Lunar
+do
+    local src = debug.getinfo(1, "S").source
+    local dir = src and src:match("^@(.*/)") or "./"
+    local chunk = loadfile(dir .. "lunar.lua")
+    if chunk then Lunar = chunk() end
+end
+
 Store.GROUP_DEFS = {
     { key = "overdue", name = "Quá hạn" },
     { key = "today", name = "Hôm nay" },
@@ -103,6 +111,53 @@ function Store.clock_text(now)
     return os.date("%H:%M", now)
 end
 
+function Store.day_number(now)
+    local t = os.date("*t", now)
+    return tostring(t.day)
+end
+
+function Store.weekday_name(now)
+    local t = os.date("*t", now)
+    local names = { "Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy" }
+    return names[t.wday] or ""
+end
+
+function Store.month_year(now)
+    local t = os.date("*t", now)
+    return string.format("Tháng %d, %d", t.month, t.year)
+end
+
+-- A date shown in the tear-off calendar margin: day number and a short label.
+function Store.date_margin(date_str, today)
+    local y, m, d = tostring(date_str or ""):match("^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    local ty = tostring(today or ""):match("^(%d%d%d%d)%-")
+    if not y then return { day = "", label = "" } end
+    y, m, d = tonumber(y), tonumber(m), tonumber(d)
+    local label
+    if date_str == today then
+        label = "Hôm nay"
+    elseif date_str == Store.add_days(today, -1) then
+        label = "Hôm qua"
+    elseif tostring(y) == tostring(ty) then
+        label = "Th " .. tostring(m)
+    else
+        label = string.format("Th %d/%02d", m, y % 100)
+    end
+    return { day = tostring(d), label = label }
+end
+
+-- Lunar date of a unix timestamp in Vietnam time (UTC+7).
+function Store.lunar_parts(ts)
+    if not Lunar or type(ts) ~= "number" then return nil end
+    local t = os.date("!*t", ts + 7 * 3600)
+    return Lunar.from_date(t.day, t.month, t.year)
+end
+
+function Store.lunar_text(ts)
+    local parts = Store.lunar_parts(ts)
+    return parts and Lunar.label(parts) or ""
+end
+
 -- Seconds until the minute shown by the clock changes.
 function Store.seconds_to_next_minute(now)
     local sec = tonumber(os.date("%S", now)) or 0
@@ -142,6 +197,27 @@ function Store.paginate(items, page, per_page)
         out[#out + 1] = items[i]
     end
     return out, page, pages
+end
+
+-- Rows for the notes screen: each row knows whether it starts a date group on
+-- this page, so a group continuing from the previous page shows its date again.
+function Store.note_page_rows(notes, page, per_page, now)
+    local list, page, pages = Store.paginate(notes, page, per_page or 4)
+    local today = Store.date_string(now or os.time())
+    local rows = {}
+    local prev_date = nil
+    for i, note in ipairs(list) do
+        local date_key = Store.date_string(note.updated or 0)
+        local show_date = i == 1 or date_key ~= prev_date
+        rows[#rows + 1] = {
+            note = note,
+            date_key = date_key,
+            date = Store.date_margin(date_key, today),
+            show_date = show_date,
+        }
+        prev_date = date_key
+    end
+    return rows, page, pages
 end
 
 -- Book list --------------------------------------------------------------------
@@ -214,12 +290,50 @@ function Store.book_percent(value)
     return pct
 end
 
+-- "new" for no percent or 0%, "done" at 100%, otherwise "reading".
+function Store.book_status(percent)
+    if type(percent) ~= "number" or percent ~= percent or percent <= 0 then return "new" end
+    if percent >= 100 then return "done" end
+    return "reading"
+end
+
 function Store.book_meta(book_type, percent)
     local kind = string.upper(tostring(book_type or ""))
     if percent == nil then return kind end
     local progress = string.format("Đã đọc %d%%", percent)
     if kind == "" then return progress end
     return kind .. " · " .. progress
+end
+
+-- Indices of the book rows shown on a page. When the first book of page 1 is
+-- started it takes a 176 px feature block, leaving five row slots on page 1;
+-- every other page has seven rows.
+function Store.book_page_layout(total, page, first_started)
+    total = math.max(0, math.floor(tonumber(total) or 0))
+    local pages
+    if total == 0 then
+        pages = 1
+    elseif first_started then
+        pages = 1 + math.ceil(math.max(0, total - 6) / 7)
+    else
+        pages = math.max(1, math.ceil(total / 7))
+    end
+    page = math.floor(tonumber(page) or 1)
+    if page < 1 then page = 1 end
+    if page > pages then page = pages end
+    local indices = {}
+    if total > 0 then
+        if first_started and page == 1 then
+            for i = 2, math.min(total, 6) do indices[#indices + 1] = i end
+        elseif first_started then
+            local start = 7 + (page - 2) * 7
+            for i = start, math.min(total, start + 6) do indices[#indices + 1] = i end
+        else
+            local start = (page - 1) * 7 + 1
+            for i = start, math.min(total, start + 6) do indices[#indices + 1] = i end
+        end
+    end
+    return indices, page, pages
 end
 
 -- History books keep the history order (newest first); the rest go by title.
@@ -436,6 +550,137 @@ function Store.task_pages(tasks, today, per_page)
         end
     end
     return pages
+end
+
+-- Groups for the redesigned tasks screen: one group per due date (or none).
+-- Overdue dates sort first in date order, then today, future dates, then the
+-- undated group. Each group carries its margin day and label.
+function Store.task_date_groups(tasks, today)
+    local buckets, order = {}, {}
+    for _, task in ipairs(tasks or {}) do
+        if not Store.is_hidden(task, today) then
+            local key = (task.due and task.due ~= "") and task.due or "none"
+            if not buckets[key] then
+                buckets[key] = { key = key, tasks = {}, count = 0 }
+                order[#order + 1] = key
+            end
+            buckets[key].tasks[#buckets[key].tasks + 1] = task
+        end
+    end
+    table.sort(order, function(a, b)
+        if a == "none" then return false end
+        if b == "none" then return true end
+        return a < b
+    end)
+    local out = {}
+    for _, key in ipairs(order) do
+        local group = buckets[key]
+        table.sort(group.tasks, task_less)
+        local open = 0
+        for _, task in ipairs(group.tasks) do
+            if not task.done then open = open + 1 end
+        end
+        group.count = open
+        if key == "none" then
+            group.day = ""
+            group.label = "Không có ngày"
+            group.overdue = false
+        else
+            local margin = Store.date_margin(key, today)
+            group.day = margin.day
+            group.date = key
+            if key < today then
+                group.overdue = true
+                group.label = "Quá hạn"
+            elseif key == today then
+                group.overdue = false
+                group.label = "Hôm nay"
+            elseif key == Store.add_days(today, 1) then
+                group.overdue = false
+                group.label = "Ngày mai"
+            else
+                group.overdue = false
+                -- Later dates show their month in the margin, like "Th 1".
+                group.label = "Th " .. tostring(tonumber(key:sub(6, 7)))
+            end
+        end
+        out[#out + 1] = group
+    end
+    return out
+end
+
+-- Split date groups into screen pages of at most max_height canvas pixels.
+-- A piece is { group, tasks, height }; a group that continues on the next
+-- page appears as a new piece with the same group (so its date is drawn again).
+function Store.task_date_pages(tasks, today, max_height)
+    max_height = max_height or 616
+    local groups = Store.task_date_groups(tasks, today)
+    local pages, used = {}, {}
+    local function new_page()
+        pages[#pages + 1] = {}
+        used[#pages] = 0
+        return #pages
+    end
+    for _, group in ipairs(groups) do
+        local index = 1
+        while index <= #group.tasks do
+            local p
+            if #pages == 0 then p = new_page() else p = #pages end
+            local avail = max_height - used[p]
+            if avail < 104 then
+                p = new_page()
+                avail = max_height
+            end
+            local fit = math.floor(avail / 68)
+            if fit < 1 then fit = 1 end
+            local remaining = #group.tasks - index + 1
+            local take = math.min(remaining, fit)
+            local piece = {
+                group = group,
+                tasks = {},
+                height = math.max(take * 68, 104),
+            }
+            for i = index, index + take - 1 do
+                piece.tasks[#piece.tasks + 1] = group.tasks[i]
+            end
+            pages[p][#pages[p] + 1] = piece
+            used[p] = used[p] + piece.height
+            index = index + take
+        end
+    end
+    return pages
+end
+
+-- Up to limit open tasks due today or earlier for the home screen. The row
+-- key is the time for a timed task today, otherwise the due day number;
+-- an overdue row gets the "Quá hạn" label.
+function Store.home_task_rows(tasks, today, limit)
+    limit = limit or 2
+    local list = {}
+    for _, task in ipairs(tasks or {}) do
+        if not task.done and task.due and task.due ~= "" and task.due <= today then
+            list[#list + 1] = task
+        end
+    end
+    table.sort(list, task_less)
+    local rows = {}
+    for i = 1, math.min(#list, limit) do
+        local task = list[i]
+        local row = { task = task, label = "" }
+        if task.due < today then
+            row.key = tostring(tonumber(task.due:sub(9, 10)))
+            row.label = "Quá hạn"
+            row.key_kind = "day"
+        elseif task.time then
+            row.key = task.time
+            row.key_kind = "time"
+        else
+            row.key = tostring(tonumber(task.due:sub(9, 10)))
+            row.key_kind = "day"
+        end
+        rows[#rows + 1] = row
+    end
+    return rows, #list
 end
 
 -- First open task due today or earlier (overdue first, then by time) and the
